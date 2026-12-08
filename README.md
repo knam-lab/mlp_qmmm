@@ -7,7 +7,8 @@ An installable research package for static and packed QM/MM machine-learning pot
 Use Python 3.10+ and the PyTorch build appropriate to your workstation or HPC node. Install in the existing environment:
 
 ```bash
-conda create -n mlpqmmmenv
+# Install appropriate python and pytorch based on CUDA version on the machine
+conda create -n mlpqmmmenv python==3.13   # for most of cuda 12
 conda activate mlpqmmmenv
 # cd to cloned repo
 python -m pip install -e .
