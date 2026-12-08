@@ -1,6 +1,4 @@
 # mlp_qmmm/a_input_types/charmmmndo97mts.py
-from __future__ import annotations
-
 """Adapter for CHARMM MNDO97 MTS logs.
 
 ## READS
@@ -76,7 +74,9 @@ progress_every = 50
 * Zero-charge MM sites are masked using mm_charge_zero_eps.
 * Statistics are computed on kept frames only.
 * Backward compatibility preserved with 0.2
-  """
+"""
+
+from __future__ import annotations
 
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union
 import glob  # retained at module scope for compatibility with the old module
@@ -163,9 +163,7 @@ def _parse_one_frame_abs(lines: List[str],k: int,*,max_mm: int,mm_charge_zero_ep
         raise ValueError(f"N_mm={N_mm_raw} exceeds max_mm={max_mm}. "
             "Increase adapter_kwargs.max_mm or reduce MM selection.")
 
-    mm_idx_pad = np.zeros((max_mm,), dtype=np.int32)
-    if mm_idx.size:
-        mm_idx_pad[:mm_idx.size] = mm_idx
+    mm_idx_pad = _pad1d(mm_idx, max_mm, fill=0, dtype=np.int32)
 
     mm_type_pad = _pad1d(mm_type, max_mm, fill=0.0, dtype=np.float32)
     mm_Q_pad = _pad1d(mm_Q, max_mm, fill=0.0, dtype=np.float32)
@@ -190,8 +188,9 @@ def _parse_one_frame_abs(lines: List[str],k: int,*,max_mm: int,mm_charge_zero_ep
     espL = (mm_gL_pad.astype(np.float64) * invq[:, None]).astype(np.float32, copy=False)
 
     rec: Dict[str, np.ndarray] = {
-        "E_low": np.asarray([E_low], dtype=np.float32),
-        "E_high": np.asarray([E_high], dtype=np.float32),
+        # Preserve absolute-energy precision until shared target construction.
+        "E_low": np.asarray([E_low], dtype=np.float64),
+        "E_high": np.asarray([E_high], dtype=np.float64),
         "N_qm": np.asarray([N_qm], dtype=np.int32),
         "N_mm": np.asarray([N_mm_raw], dtype=np.int32),
         "qm_idx": qm_idx.astype(np.int32, copy=False),
@@ -271,6 +270,9 @@ def iter_charmmmndo97mts_frames(
 ) -> Iterator[Dict[str, np.ndarray]]:
     """Parse/filter/stat/target; optionally save/exit; otherwise yield kept frames."""
     t0 = time.time()
+    energy_mode = resolve_energy_mode(energy_mode, demean)
+    if verbose and progress_every < 1:
+        raise ValueError("progress_every must be positive when verbose=True")
 
     # ---------- Build file list ----------
     files = expand_input_paths(paths)
@@ -292,23 +294,26 @@ def iter_charmmmndo97mts_frames(
         if verbose:
             print(f"[parse] multiprocessing: workers={workers}, "
                 f"mp_chunk={mp_chunk}")
-        for start in range(0, len(files), mp_chunk * workers):
-            batch = files[start:start + mp_chunk * workers]
-            if verbose:
-                print(f"[parse] submit batch: {start + 1}.."
-                    f"{start + len(batch)} of {len(files)}")
-            with ProcessPoolExecutor(max_workers=workers) as ex:
+        if mp_chunk < 1:
+            raise ValueError("mp_chunk must be positive for multiprocessing")
+        # Reuse workers across bounded submission batches.
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            for start in range(0, len(files), mp_chunk * workers):
+                batch = files[start:start + mp_chunk * workers]
+                if verbose:
+                    print(f"[parse] submit batch: {start + 1}.."
+                          f"{start + len(batch)} of {len(files)}")
                 futs = [
-                    ex.submit(_parse_file_abs,(fp, max_mm, mm_charge_zero_eps),)
+                    ex.submit(_parse_file_abs, (fp, max_mm, mm_charge_zero_eps))
                     for fp in batch
                 ]
-                for _fut in as_completed(futs):
-                    fp, frames = _fut.result()
+                for fut in as_completed(futs):
+                    fp, frames = fut.result()
                     results[fp] = frames
-            if verbose:
-                done = min(start + len(batch), len(files))
-                print(f"[parse] completed {done}/{len(files)} files | "
-                    f"elapsed {time.time() - t0:.1f}s")
+                if verbose:
+                    done = min(start + len(batch), len(files))
+                    print(f"[parse] completed {done}/{len(files)} files | "
+                          f"elapsed {time.time() - t0:.1f}s")
 
     # ---------- Phase 1.5: collect in stable order ----------
     all_frames: List[Dict[str, np.ndarray]] = []
@@ -327,21 +332,16 @@ def iter_charmmmndo97mts_frames(
     E_high_all = np.concatenate([f["E_high"] for f in all_frames]).astype(np.float64, copy=False)
     dE_all = E_high_all - E_low_all
 
-    if energy_outlier or de_outlier:
-        keep_lo = (_tukey_keep(E_low_all, energy_outlier_fence_k)
-            if energy_outlier
-            else np.ones_like(E_low_all, dtype=bool))
-        keep_hi = (_tukey_keep(E_high_all, energy_outlier_fence_k)
-            if energy_outlier
-            else np.ones_like(E_high_all, dtype=bool))
-        keep_de = (_tukey_keep(dE_all, de_outlier_fence_k)
-            if de_outlier
-            else np.ones_like(dE_all, dtype=bool))
-        keep = keep_lo & keep_hi & keep_de
-    else:
-        keep = np.ones(len(all_frames), dtype=bool)
-        if verbose:
-            print("[parse] energy-outlier filter: disabled")
+    # Keep individual masks for diagnostics; do not recompute Tukey fences.
+    keep_lo = (_tukey_keep(E_low_all, energy_outlier_fence_k)
+               if energy_outlier else np.ones(len(all_frames), dtype=bool))
+    keep_hi = (_tukey_keep(E_high_all, energy_outlier_fence_k)
+               if energy_outlier else np.ones(len(all_frames), dtype=bool))
+    keep_de = (_tukey_keep(dE_all, de_outlier_fence_k)
+               if de_outlier else np.ones(len(all_frames), dtype=bool))
+    keep = keep_lo & keep_hi & keep_de
+    if verbose and not (energy_outlier or de_outlier):
+        print("[parse] energy-outlier filter: disabled")
 
     dropped_grad_ranges: List[Tuple[str, float, float]] = []
     if grad_outlier:
@@ -357,8 +357,7 @@ def iter_charmmmndo97mts_frames(
 
             keep_k = _tukey_keep(sc, grad_outlier_fence_k)
             dropped = sc[~keep_k]
-            lo = float(np.nanmin(dropped)) if dropped.size else 0.0
-            hi = float(np.nanmax(dropped)) if dropped.size else 0.0
+            lo, hi = array_range(dropped)
             dropped_grad_ranges.append((kname, lo, hi))
             keep = keep & keep_k
 
@@ -372,15 +371,9 @@ def iter_charmmmndo97mts_frames(
         if verbose:
             total = len(all_frames)
             dropped = total - len(kept_frames)
-            lo_rng = (array_range(E_low_all[~_tukey_keep(E_low_all, energy_outlier_fence_k)])
-                if energy_outlier
-                else (0.0, 0.0))
-            hi_rng = (array_range(E_high_all[~_tukey_keep(E_high_all, energy_outlier_fence_k)])
-                if energy_outlier
-                else (0.0, 0.0))
-            de_rng = (array_range(dE_all[~_tukey_keep(dE_all, de_outlier_fence_k)])
-                if de_outlier
-                else (0.0, 0.0))
+            lo_rng = array_range(E_low_all[~keep_lo])
+            hi_rng = array_range(E_high_all[~keep_hi])
+            de_rng = array_range(dE_all[~keep_de])
             line = (f"[parse] outlier filter: kept {len(kept_frames)}/{total} "
                 f"(dropped {dropped}) | "
                 f"E_low dropped [{SCI.format(lo_rng[0])}, "
@@ -407,8 +400,6 @@ def iter_charmmmndo97mts_frames(
     E_high_mean_kcal = stats["E_high_mean_kcal"]
     dE_mean_kcal = stats["dE_mean_kcal"]
     dE_std_kcal = stats["dE_std_kcal"]
-
-    energy_mode = resolve_energy_mode(energy_mode, demean)
 
     if verbose:
         print(f"[parse] energy_mode={energy_mode} | (kept) "

@@ -1,0 +1,306 @@
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMM | state_dict | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/dpmm/run/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 63.3 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 23.4 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0407675   eV
+mm_grad                         component           0.000194959   eV/Å
+mm_grad                         magnitude           0.000219533   eV/Å
+mm_grad                         vector_error        0.000337679   eV/Å
+qm_grad                         component             0.0188097   eV/Å
+qm_grad                         magnitude             0.0293419   eV/Å
+qm_grad                         vector_error          0.0325793   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm/run/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMM | checkpoint | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/dpmm/checkpoint_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 63.3 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 23.4 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0407675   eV
+mm_grad                         component           0.000194959   eV/Å
+mm_grad                         magnitude           0.000219533   eV/Å
+mm_grad                         vector_error        0.000337679   eV/Å
+qm_grad                         component             0.0188097   eV/Å
+qm_grad                         magnitude             0.0293419   eV/Å
+qm_grad                         vector_error          0.0325793   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm/checkpoint_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMM | state_dict | cpu
+Layout: dense | 3 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/dpmm/external_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 57.6 deg (12 nonzero vector pairs)
+  qm_grad: mean angular error 19.9 deg (9 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0100442   eV
+mm_grad                         component           9.37031e-05   eV/Å
+mm_grad                         magnitude           6.22036e-05   eV/Å
+mm_grad                         vector_error        0.000162299   eV/Å
+qm_grad                         component             0.0124478   eV/Å
+qm_grad                         magnitude             0.0187422   eV/Å
+qm_grad                         vector_error          0.0215603   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm/external_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: RecursiveScriptModule | torchscript | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/dpmm/script_eval
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 63.3 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 23.4 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0407675   eV
+mm_grad                         component           0.000194959   eV/Å
+mm_grad                         magnitude           0.000219533   eV/Å
+mm_grad                         vector_error        0.000337679   eV/Å
+qm_grad                         component             0.0188097   eV/Å
+qm_grad                         magnitude             0.0293419   eV/Å
+qm_grad                         vector_error          0.0325793   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm/script_eval
+PASS dpmm
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariant | state_dict | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/egnn/run/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 32.2 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 114 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0578815   eV
+mm_grad                         component           0.000127556   eV/Å
+mm_grad                         magnitude           0.000132747   eV/Å
+mm_grad                         vector_error        0.000220933   eV/Å
+qm_grad                         component             0.0179237   eV/Å
+qm_grad                         magnitude             0.0304655   eV/Å
+qm_grad                         vector_error          0.0310447   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn/run/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariant | checkpoint | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/egnn/checkpoint_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 32.2 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 114 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0578815   eV
+mm_grad                         component           0.000127556   eV/Å
+mm_grad                         magnitude           0.000132747   eV/Å
+mm_grad                         vector_error        0.000220933   eV/Å
+qm_grad                         component             0.0179237   eV/Å
+qm_grad                         magnitude             0.0304655   eV/Å
+qm_grad                         vector_error          0.0310447   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn/checkpoint_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariant | state_dict | cpu
+Layout: dense | 3 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/egnn/external_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 95.7 deg (12 nonzero vector pairs)
+  qm_grad: mean angular error 142 deg (9 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0212137   eV
+mm_grad                         component           8.96179e-05   eV/Å
+mm_grad                         magnitude           0.000128484   eV/Å
+mm_grad                         vector_error        0.000155223   eV/Å
+qm_grad                         component             0.0182118   eV/Å
+qm_grad                         magnitude             0.0310661   eV/Å
+qm_grad                         vector_error          0.0315438   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn/external_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: RecursiveScriptModule | torchscript | cpu
+Layout: dense | 2 frames
+Energy mode: diff_zscore | reference=0.13520717 | scale=0.029505395
+Output: /tmp/tmpz_3vlpct/egnn/script_eval
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 32.2 deg (8 nonzero vector pairs)
+  qm_grad: mean angular error 114 deg (6 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0578815   eV
+mm_grad                         component           0.000127556   eV/Å
+mm_grad                         magnitude           0.000132747   eV/Å
+mm_grad                         vector_error        0.000220933   eV/Å
+qm_grad                         component             0.0179237   eV/Å
+qm_grad                         magnitude             0.0304655   eV/Å
+qm_grad                         vector_error          0.0310447   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn/script_eval
+PASS egnn
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | state_dict | cpu
+Layout: packed | 2 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/dpmm_flex/run/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 120 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 50.7 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0787961   eV
+mm_grad                         component           0.000338926   eV/Å
+mm_grad                         magnitude           0.000412431   eV/Å
+mm_grad                         vector_error        0.000587037   eV/Å
+qm_grad                         component             0.0321661   eV/Å
+qm_grad                         magnitude             0.0369308   eV/Å
+qm_grad                         vector_error          0.0557134   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm_flex/run/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | checkpoint | cpu
+Layout: packed | 2 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/dpmm_flex/checkpoint_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 120 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 50.7 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                0.0787961   eV
+mm_grad                         component           0.000338926   eV/Å
+mm_grad                         magnitude           0.000412431   eV/Å
+mm_grad                         vector_error        0.000587037   eV/Å
+qm_grad                         component             0.0321662   eV/Å
+qm_grad                         magnitude             0.0369308   eV/Å
+qm_grad                         vector_error          0.0557134   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm_flex/checkpoint_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | state_dict | cpu
+Layout: packed | 3 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/dpmm_flex/external_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 102 deg (3 nonzero vector pairs)
+  qm_grad: mean angular error 50.4 deg (12 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                 0.128002   eV
+mm_grad                         component           0.000426461   eV/Å
+mm_grad                         magnitude           0.000502165   eV/Å
+mm_grad                         vector_error        0.000738652   eV/Å
+qm_grad                         component             0.0325393   eV/Å
+qm_grad                         magnitude             0.0330807   eV/Å
+qm_grad                         vector_error          0.0563597   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/dpmm_flex/external_eval
+PASS dpmm_flex
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariantFlex | state_dict | cpu
+Layout: packed | 2 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/egnn_flex/run/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 154 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 148 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                 0.107194   eV
+mm_grad                         component           0.000321187   eV/Å
+mm_grad                         magnitude           0.000331628   eV/Å
+mm_grad                         vector_error        0.000556312   eV/Å
+qm_grad                         component             0.0236259   eV/Å
+qm_grad                         magnitude              0.038697   eV/Å
+qm_grad                         vector_error          0.0409213   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn_flex/run/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariantFlex | checkpoint | cpu
+Layout: packed | 2 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/egnn_flex/checkpoint_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 154 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 148 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                 0.107194   eV
+mm_grad                         component           0.000321187   eV/Å
+mm_grad                         magnitude           0.000331628   eV/Å
+mm_grad                         vector_error        0.000556312   eV/Å
+qm_grad                         component             0.0236259   eV/Å
+qm_grad                         magnitude              0.038697   eV/Å
+qm_grad                         vector_error          0.0409213   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn_flex/checkpoint_eval
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariantFlex | state_dict | cpu
+Layout: packed | 3 frames
+Energy mode: diff_zscore | reference=0.28815103 | scale=0.14668455
+Output: /tmp/tmpz_3vlpct/egnn_flex/external_eval
+
+  Evaluation 1/2 batches
+  Evaluation 2/2 batches
+  mm_grad: mean angular error 120 deg (3 nonzero vector pairs)
+  qm_grad: mean angular error 172 deg (12 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                 0.129214   eV
+mm_grad                         component           0.000232375   eV/Å
+mm_grad                         magnitude           6.83445e-05   eV/Å
+mm_grad                         vector_error        0.000402485   eV/Å
+qm_grad                         component             0.0293678   eV/Å
+qm_grad                         magnitude             0.0448011   eV/Å
+qm_grad                         vector_error          0.0508665   eV/Å
+
+Evaluation complete: /tmp/tmpz_3vlpct/egnn_flex/external_eval
+PASS egnn_flex

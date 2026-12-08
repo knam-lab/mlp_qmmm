@@ -1,0 +1,41 @@
+# Run from the same working directory as training, or use absolute paths.
+run_dir: ./runs/egnn_flex
+# null -> run_dir/evaluation
+output_dir: null
+device: auto
+model_source: auto
+batch_size: 16
+units: kcal
+vector_mode: both
+# null -> keys used in training; explicit keys must match the trained energy mode.
+targets: null
+dataset:
+  source: saved
+  path: null
+# To evaluate transferability instead:
+# dataset:
+#   source: external
+#   adapter: numpy_folder
+#   path: './external/*.npz'
+#   adapter_kwargs:
+#     energy_unit: ev
+#     gradient_unit: ev/angstrom
+#     coordinate_unit: angstrom
+#     input_gradient_type: gradient
+#     workers: 4
+plots:
+  enabled: true
+  max_points: 50000
+export:
+  predictions: true
+  csv: false
+  per_frame: true
+symmetry:
+  enabled: true
+  frames: 3
+benchmark:
+  enabled: true
+  warmup: 3
+  repeats: 10
+overwrite: false
+bridge_meta: false

@@ -1,30 +1,27 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mlp_qmmm"
-version = "0.2.0"
-description = "Long-range MLP QM/MM framework"
-readme = "README.md"
-license = { file = "LICENSE" }
+name = "mlp-qmmm"
+version = "0.3.0"
+description = "Static and packed QM/MM model training and evaluation"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "PyYAML>=6", "torch>=2.3", "jsonschema>=4.18"]
 
-requires-python = ">=3.9,<3.14"
-dependencies = [
-  "numpy>=1.23",
-  "pyyaml>=6.0",
-  "matplotlib>=3.7",
-  "pandas>=2.0",
-]
+[project.optional-dependencies]
+test = ["pytest>=7", "matplotlib>=3.6"]
+evaluation = ["matplotlib>=3.6"]
+browser = ["playwright>=1.40"]
 
 [project.scripts]
-qmmm-train = "mlp_qmmm.b_training:main"
-qmmm-test  = "mlp_qmmm.c_testing:main"
-qmmm-dpmm-charmm  = "mlp_qmmm.d_dpmmincharmm:main"
-
-[tool.setuptools]
-package-dir = {"" = "src"}
+mlp-qmmm = "mlp_qmmm.__main__:main"
+mlp-qmmm-static = "mlp_qmmm.b_training:main"
+mlp-qmmm-flex = "mlp_qmmm.b_training_flex:main"
+mlp-qmmm-test = "mlp_qmmm.c_testing:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["mlp_qmmm*"]
+
+[tool.setuptools.package-data]
+mlp_qmmm = ["trainer_config_schema.json", "tester_config_schema.json"]

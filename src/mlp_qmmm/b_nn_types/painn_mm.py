@@ -1,60 +1,70 @@
-# src/mlp_qmmm/b_nn_types/dpmm_equ.py
-from __future__ import annotations
+"""Dense, homogeneous-batch E-GNN (PAiNN-inspired QM/MM).
 
+Preserves the original model configuration, parameter names/shapes, radial
+bases, message/update equations, electrostatic injection and fitting options.
+Species are zero-based indices (not atomic numbers); all frames in a batch
+must share their QM species layout. MM masks: positive = active. Coordinates
+in Angstrom, MM charges in e; energy gradients are dE/dR, not forces.
+Autograd must be enabled during forward, including evaluation.
+
+Model defaults retain the original widths and physical pathways. New settings:
+  descriptor.factorized_messages: true (algebraically equivalent)
+  descriptor.shared_message_mlp: false (changes architecture if enabled)
+  descriptor.smooth_message_cutoff: false (legacy cutoff; enable for new MD models)
+  local_mm.enabled: false; rc=4.5, n_rbf=16, radial_basis=gaussian,
+      rbf_gamma=None, charge_channels= signed, hidden=[64],
+      use_scalar=true, use_vector=true, mode=radial
+  field_gradient.enabled: false; hidden=[32], use_vector=true
+See the companion README for efficient configurations and checkpoint rules.
+The hard kmax neighbor cap is discontinuous even with smooth messages.
+"""
+from __future__ import annotations
 from typing import Sequence, Tuple, Dict, Optional, List
 import math
-
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch import Tensor
 
 
 # ============================================================
-# Physics helper
+# Physics / numerical helpers
 # ============================================================
 def _coulomb_factor() -> float:
-    # Hartree * Bohr in eV·Å units
     return 27.2114 * 0.529177249
 
 
-def _esp_efield_masked(
-    atom_coords: Tensor,      # (B,Nq,3)
-    charge_coords: Tensor,    # (B,Nm,3)
-    charges: Tensor,          # (B,Nm) (pads may be zero)
-    real_mask_bool: Tensor    # (B,Nm) True real / False pad
-) -> Tuple[Tensor, Tensor]:
+def _safe_norm(x: Tensor) -> Tensor:
+    """Exact Euclidean norm away from zero; finite derivatives at zero.
+
+    Avoid evaluating sqrt at zero even on an inactive torch.where branch.
+    The zero branch chooses zero coordinate derivatives at the origin.
     """
-    Electrostatic potential phi and electric field E on QM atoms from MM charges.
+    sq = (x * x).sum(dim=-1)
+    nonzero = sq != 0
+    safe = torch.where(nonzero, sq, torch.ones_like(sq))
+    return torch.where(nonzero, safe.sqrt(), torch.zeros_like(sq))
 
-    Returns:
-      phi:   (B,Nq)    in eV/e
-      Evec:  (B,Nq,3)  in eV/(e·Å)
-    """
-    B, Nq, _ = atom_coords.shape
-    Nm = charge_coords.shape[1]
 
-    rij = atom_coords[:, :, None, :] - charge_coords[:, None, :, :]     # (B,Nq,Nm,3)
-    dij = torch.linalg.norm(rij, dim=-1)                                # (B,Nq,Nm)
-
-    pair_mask = real_mask_bool[:, None, :].expand(B, Nq, Nm)
-
-    eps = 1e-12
-    d_safe = dij.clamp_min(eps)
-    inv_d_all = 1.0 / d_safe
-    inv_d3_all = inv_d_all * inv_d_all * inv_d_all
-
-    zeros = torch.zeros_like(dij)
-    inv_d  = torch.where(pair_mask, inv_d_all, zeros)
-    inv_d3 = torch.where(pair_mask, inv_d3_all, zeros)
-
+def _esp_efield_masked(atom_coords: Tensor, charge_coords: Tensor,
+                       charges: Tensor, real_mask_bool: Tensor) -> Tuple[Tensor, Tensor]:
+    """Coulomb potential and electric field; mask before inverse distances."""
+    pair_mask = real_mask_bool[:, None, :]
+    rij = atom_coords[:, :, None, :] - charge_coords[:, None, :, :]
+    rij = torch.where(pair_mask[..., None], rij, torch.zeros_like(rij))
+    sq = (rij * rij).sum(dim=-1)
+    sq = torch.where(pair_mask, sq, torch.ones_like(sq))
+    inv = sq.clamp_min(1e-24).rsqrt()
+    inv = torch.where(pair_mask, inv, torch.zeros_like(inv))
+    inv3 = inv * inv * inv
     factor = _coulomb_factor()
-    phi = torch.sum(charges[:, None, :] * inv_d, dim=-1) * factor
-    Evec = torch.sum(charges[:, None, :, None] * rij * inv_d3[..., None], dim=-2) * factor
+    phi = (charges[:, None, :] * inv).sum(dim=-1) * factor
+    Evec = (charges[:, None, :, None] * rij * inv3[..., None]).sum(dim=-2) * factor
     return phi, Evec
 
 
 # ============================================================
-# v0.1-style type-conditioned Dense blocks
+# Type-conditioned fitting blocks (historical dense layout)
 # ============================================================
 class Sequential(nn.Sequential):
     def forward(self, input: Tuple[Tensor, Tensor]) -> Tuple[Tensor, Tensor]:
@@ -65,33 +75,19 @@ class Sequential(nn.Sequential):
 
 
 class Dense(nn.Module):
-    """
-    Per-channel (type-conditioned) linear:
-      channels: (L,) long, selecting W[channel]
-      x: (B,L,Cin) -> y: (B,L,Cout)
-    """
-    def __init__(
-        self,
-        num_channels: int,
-        in_features: int,
-        out_features: int,
-        *,
-        bias: bool = True,
-        activation: bool = False,
-        residual: bool = False
-    ) -> None:
+    def __init__(self, num_channels: int, in_features: int, out_features: int,
+                 *, bias: bool = True, activation: bool = False,
+                 residual: bool = False) -> None:
         super().__init__()
         self.num_channels = int(num_channels)
         self.in_features = int(in_features)
         self.out_features = int(out_features)
         self.activation = bool(activation)
-
         self.weight = nn.Parameter(torch.empty(self.num_channels, self.out_features, self.in_features))
         if bias:
             self.bias = nn.Parameter(torch.empty(self.num_channels, self.out_features))
         else:
             self.register_parameter("bias", None)
-
         if residual:
             if self.out_features == self.in_features:
                 self._res_mode = 1
@@ -101,7 +97,6 @@ class Dense(nn.Module):
                 raise RuntimeError("Residual shape mismatch")
         else:
             self._res_mode = 0
-
         self.reset_parameters()
 
     def reset_parameters(self) -> None:
@@ -109,32 +104,25 @@ class Dense(nn.Module):
             nn.init.kaiming_uniform_(w, a=math.sqrt(5))
         if self.bias is not None:
             for b, w in zip(self.bias, self.weight):
-                fan_in = w.shape[-1]
-                bound = 1.0 / math.sqrt(max(int(fan_in), 1))
+                bound = 1.0 / math.sqrt(max(int(w.shape[-1]), 1))
                 nn.init.uniform_(b, -bound, bound)
 
     def forward(self, input: Tuple[Tensor, Tensor]) -> Tuple[Tensor, Tensor]:
-        x, channels = input  # x: (B,L,Cin), channels: (L,)
-        W = self.weight[channels]  # (L,Cout,Cin)
-        y = torch.bmm(x.transpose(0, 1), W.transpose(1, 2)).transpose(0, 1)  # (B,L,Cout)
+        x, channels = input
+        W = self.weight[channels]
+        y = torch.bmm(x.transpose(0, 1), W.transpose(1, 2)).transpose(0, 1)
         if self.bias is not None:
             y = y + self.bias[channels]
         if self.activation:
-            y = torch.tanh(y)  # keep v0.1 behavior (TorchScript-stable)
-
+            y = torch.tanh(y)
         if self._res_mode == 1:
             y = y + x
         elif self._res_mode == 2:
             y = y + torch.cat([x, x], dim=-1)
-
         return y, channels
 
 
 def _assert_batch_atom_types_constant(atom_types: Tensor) -> Tensor:
-    """
-    v0.1 assumption: batch has same QM composition/order => same atom_types per frame.
-    Returns a (N,) vector used as channels.
-    """
     if atom_types.dim() == 1:
         return atom_types.long()
     ref = atom_types[0].long()
@@ -143,8 +131,26 @@ def _assert_batch_atom_types_constant(atom_types: Tensor) -> Tensor:
     return ref
 
 
+def _mlp(in_dim: int, out_dim: int, hidden: Sequence[int], *, act: str) -> nn.Module:
+    """Shared within this architecture only; preserves Sequential layer keys."""
+    layers: List[nn.Module] = []
+    dims = [int(in_dim)] + [int(x) for x in hidden] + [int(out_dim)]
+    if any(x <= 0 for x in dims):
+        raise ValueError("MLP widths must be positive")
+    for i in range(len(dims) - 1):
+        layers.append(nn.Linear(dims[i], dims[i + 1]))
+        if i < len(dims) - 2:
+            if act == "silu":
+                layers.append(nn.SiLU())
+            elif act == "relu":
+                layers.append(nn.ReLU())
+            else:
+                layers.append(nn.Tanh())
+    return nn.Sequential(*layers)
+
+
 # ============================================================
-# Radial basis + cutoff (TorchScript-stable)
+# Radial basis and cutoff
 # ============================================================
 class CosineCutoff(nn.Module):
     def __init__(self, rc: float):
@@ -157,356 +163,361 @@ class CosineCutoff(nn.Module):
 
 
 class GaussianRBF(nn.Module):
-    """
-    Gaussian radial basis (TorchScript-stable).
-    """
     def __init__(self, n_rbf: int, rc: float, *, gamma: Optional[float] = None):
         super().__init__()
         self.n_rbf = int(n_rbf)
         self.rc = float(rc)
-        centers = torch.linspace(0.0, self.rc, steps=self.n_rbf, dtype=torch.float32)
-        self.register_buffer("centers", centers, persistent=False)
+        self.register_buffer("centers", torch.linspace(0.0, self.rc, steps=self.n_rbf, dtype=torch.float32), persistent=False)
         if gamma is None:
             delta = self.rc / max(self.n_rbf - 1, 1)
             gamma = 1.0 / (delta * delta + 1e-12)
         self.gamma = float(gamma)
+        if not math.isfinite(self.gamma) or self.gamma <= 0:
+            raise ValueError("Gaussian gamma must be finite and positive")
 
     def forward(self, r: Tensor) -> Tensor:
-        # Avoid .to(dtype, device) chaining in TorchScript-sensitive ways
-        centers = self.centers.to(r.device).type_as(r)  # (n_rbf,)
+        centers = self.centers.to(r.device).type_as(r)
         diff = r[..., None] - centers
         return torch.exp(-self.gamma * diff * diff)
 
 
 class BesselRBF(nn.Module):
-    """
-    Sine/Bessel (j0-like) radial basis (TorchScript-stable).
-
-      phi_n(r) = sqrt(2/rc) * sin(n*pi*r/rc) / r
-
-    r->0 limit:
-      phi_n(0) = sqrt(2/rc) * (n*pi/rc)
-
-    Output: (B,N,N,n_rbf)
-    """
     def __init__(self, n_rbf: int, rc: float):
         super().__init__()
         self.n_rbf = int(n_rbf)
         self.rc = float(rc)
-
-        n = torch.arange(1, self.n_rbf + 1, dtype=torch.float32)  # (n_rbf,)
-        self.register_buffer("n", n, persistent=False)
+        self.register_buffer("n", torch.arange(1, self.n_rbf + 1, dtype=torch.float32), persistent=False)
         self.register_buffer("pi", torch.tensor(math.pi, dtype=torch.float32), persistent=False)
         self.norm = float(math.sqrt(2.0 / self.rc))
 
     def forward(self, r: Tensor) -> Tensor:
         eps = 1e-12
-        r_safe = r.clamp_min(eps)
-
-        n = self.n.to(r.device).type_as(r)    # (n_rbf,)
-        pi = self.pi.to(r.device).type_as(r)  # scalar
-
-        x = (r[..., None] * (n * pi) / self.rc)   # (B,N,N,n_rbf)
-        out = torch.sin(x) / r_safe[..., None]    # (B,N,N,n_rbf)
-
-        limit = (n * pi / self.rc)  # (n_rbf,)
-        out = torch.where((r > eps)[..., None], out, limit[None, None, None, :])
-
-        return out * self.norm
+        n = self.n.to(r.device).type_as(r)
+        pi = self.pi.to(r.device).type_as(r)
+        limit = n * pi / self.rc
+        x = r[..., None] * (n * pi) / self.rc
+        out = torch.sin(x) / r.clamp_min(eps)[..., None]
+        # Rank-independent broadcasting: dense or edge-list distances.
+        return torch.where((r > eps)[..., None], out, limit) * self.norm
 
 
 # ============================================================
-# Equivariant message passing (PAiNN-ish) layer
-#   - scalar: (B,N,Cs)
-#   - vector: (B,N,3,Cv)
+# Equivariant message passing (scalar and polar vector channels)
 # ============================================================
+class MessageMLP(nn.Sequential):
+    """Split only the first affine operation; original parameter keys remain."""
+    def __init__(self, Cs: int, Er: int, out: int, hidden: Sequence[int], act: str, factorized: bool):
+        super().__init__(*list(_mlp(2*Cs+Er+3, out, hidden, act=act).children()))
+        self.Cs = Cs
+        self.factorized = factorized
+
+    def forward(self, h: Tensor, edge: Tensor) -> Tensor:
+        if self.factorized:
+            w = self[0].weight
+            a = F.linear(h, w[:, :self.Cs], None)
+            b = F.linear(h, w[:, self.Cs:2*self.Cs], None)
+            x = a[:, :, None, :] + b[:, None, :, :] + F.linear(edge, w[:, 2*self.Cs:], self[0].bias)
+        else:
+            B, N, _ = h.shape
+            x = self[0](torch.cat((h[:, :, None, :].expand(B,N,N,self.Cs),
+                                   h[:, None, :, :].expand(B,N,N,self.Cs), edge), dim=-1))
+        for i, layer in enumerate(self):
+            if i > 0:
+                x = layer(x)
+        return x
+
+
+class UnusedMessage(nn.Module):
+    def forward(self, h: Tensor, edge: Tensor) -> Tensor:
+        return edge
+
+
 class EquivMPNNLayer(nn.Module):
-    def __init__(
-        self,
-        *,
-        Cs: int,
-        Cv: int,
-        Er: int,
-        msg_hidden: Sequence[int],
-        upd_hidden: Sequence[int],
-        act: str = "tanh",
-    ):
+    def __init__(self, *, Cs: int, Cv: int, Er: int, msg_hidden: Sequence[int],
+                 upd_hidden: Sequence[int], act: str = "tanh",
+                 factorized: bool = True, shared: bool = False):
         super().__init__()
-        self.Cs = int(Cs)
-        self.Cv = int(Cv)
-        self.Er = int(Er)
-
-        inv_dim = 2 * self.Cs + self.Er + 3  # [h_i, h_j, eij, c1,c2,c3]
-        self.phi_s = self._mlp(inv_dim, self.Cs, msg_hidden, act=act)
-        self.phi_ab = self._mlp(inv_dim, 2 * self.Cv, msg_hidden, act=act)
-
-        upd_in = 2 * self.Cs + 3  # [h_i, M_s, |v_i|, |M_v|, <v_i,M_v>]
-        self.U_s = self._mlp(upd_in, self.Cs, upd_hidden, act=act)
-        self.gate = self._mlp(upd_in, self.Cv, upd_hidden, act=act)
-
-    @staticmethod
-    def _mlp(in_dim: int, out_dim: int, hidden: Sequence[int], *, act: str) -> nn.Module:
-        layers: List[nn.Module] = []
-        dims = [int(in_dim)] + [int(x) for x in hidden] + [int(out_dim)]
-        for i in range(len(dims) - 1):
-            layers.append(nn.Linear(dims[i], dims[i + 1]))
-            if i < len(dims) - 2:
-                if act == "silu":
-                    layers.append(nn.SiLU())
-                elif act == "relu":
-                    layers.append(nn.ReLU())
-                else:
-                    layers.append(nn.Tanh())
-        return nn.Sequential(*layers)
+        self.Cs, self.Cv, self.Er = int(Cs), int(Cv), int(Er)
+        self.shared = shared
+        self.phi_s = MessageMLP(self.Cs, self.Er, self.Cs + (2*self.Cv if shared else 0), msg_hidden, act, factorized)
+        # A parameter-free placeholder in shared mode, with a compatible forward signature.
+        self.phi_ab = (UnusedMessage() if shared else
+                       MessageMLP(self.Cs, self.Er, 2*self.Cv, msg_hidden, act, factorized))
+        upd_in = 2 * self.Cs + 3
+        self.U_s = _mlp(upd_in, self.Cs, upd_hidden, act=act)
+        self.gate = _mlp(upd_in, self.Cv, upd_hidden, act=act)
 
     @staticmethod
     def _vec_norm(v: Tensor) -> Tensor:
-        mags = (v * v).sum(dim=2).sum(dim=2).clamp_min(1e-12)
-        return torch.sqrt(mags).unsqueeze(-1)
+        return (v * v).sum(dim=2).sum(dim=2).clamp_min(1e-12).sqrt().unsqueeze(-1)
 
     @staticmethod
     def _vec_dot(v: Tensor, w: Tensor) -> Tensor:
-        dot = (v * w).sum(dim=2).sum(dim=2)
-        return dot.unsqueeze(-1)
+        return (v * w).sum(dim=2).sum(dim=2).unsqueeze(-1)
 
-    def forward(
-        self,
-        h_s: Tensor,          # (B,N,Cs)
-        h_v: Tensor,          # (B,N,3,Cv)
-        rhat: Tensor,         # (B,N,N,3)
-        eij: Tensor,          # (B,N,N,Er)
-        pair_mask: Tensor,    # (B,N,N) bool
-    ) -> Tuple[Tensor, Tensor]:
+    def forward(self, h_s: Tensor, h_v: Tensor, rhat: Tensor,
+                eij: Tensor, weight: Tensor) -> Tuple[Tensor, Tensor]:
         B, N, _ = h_s.shape
-
-        hi = h_s[:, :, None, :].expand(B, N, N, self.Cs)
-        hj = h_s[:, None, :, :].expand(B, N, N, self.Cs)
-
-        vi = h_v[:, :, None, :, :].expand(B, N, N, 3, self.Cv)
-        vj = h_v[:, None, :, :, :].expand(B, N, N, 3, self.Cv)
-
-        c1 = (vi * vj).sum(dim=(3, 4)).unsqueeze(-1)  # <v_i, v_j>
-        c2 = (vi * rhat[..., None]).sum(dim=3).sum(dim=3, keepdim=True)  # <v_i, rhat>
-        c3 = (vj * rhat[..., None]).sum(dim=3).sum(dim=3, keepdim=True)  # <v_j, rhat>
-
-        inv = torch.cat([hi, hj, eij, c1, c2, c3], dim=-1)
-
-        m_s = self.phi_s(inv) * pair_mask[..., None].to(h_s.dtype)
-        M_s = m_s.sum(dim=2)
-
-        ab = self.phi_ab(inv) * pair_mask[..., None].to(h_s.dtype)
-        alpha, beta = ab[..., : self.Cv], ab[..., self.Cv :]
-
-        m_v = alpha[..., None, :] * vj + beta[..., None, :] * rhat[..., None]
-        M_v = m_v.sum(dim=2)
-
-        nv = self._vec_norm(h_v)
-        nMv = self._vec_norm(M_v)
-        dot = self._vec_dot(h_v, M_v)
-
-        upd = torch.cat([h_s, M_s, nv, nMv, dot], dim=-1)
-        dh = self.U_s(upd)
-        g = torch.tanh(self.gate(upd))
-
-        h_s_new = h_s + dh
-        h_v_new = h_v + g[:, :, None, :] * M_v
-        return h_s_new, h_v_new
+        vf = h_v.reshape(B, N, 3*self.Cv)
+        c1 = torch.bmm(vf, vf.transpose(1,2)).unsqueeze(-1)
+        vs = h_v.sum(dim=-1)
+        c2 = (vs[:, :, None, :] * rhat).sum(dim=-1, keepdim=True)
+        c3 = (vs[:, None, :, :] * rhat).sum(dim=-1, keepdim=True)
+        edge = torch.cat((eij, c1, c2, c3), dim=-1)
+        out = self.phi_s(h_s, edge)
+        if self.shared:
+            m_s, ab = out[..., :self.Cs], out[..., self.Cs:]
+        else:
+            m_s, ab = out, self.phi_ab(h_s, edge)
+        M_s = (m_s * weight[..., None]).sum(dim=2)
+        ab = ab * weight[..., None]
+        alpha, beta = ab[..., :self.Cv], ab[..., self.Cv:]
+        # Contract neighbors directly, avoiding (B,N,N,3,Cv) messages.
+        M_v = (torch.einsum("bijc,bjkc->bikc", alpha, h_v)
+               + torch.einsum("bijc,bijk->bikc", beta, rhat))
+        upd = torch.cat([h_s, M_s, self._vec_norm(h_v), self._vec_norm(M_v), self._vec_dot(h_v, M_v)], dim=-1)
+        return h_s + self.U_s(upd), h_v + torch.tanh(self.gate(upd))[:, :, None, :] * M_v
 
 
 # ============================================================
-# Descriptor (graph + message passing)
+# QM-QM descriptor and graph selection
 # ============================================================
 class EquivDescriptor(nn.Module):
-    def __init__(
-        self,
-        *,
-        Cs: int,
-        Cv: int,
-        n_layers: int,
-        rc: float,
-        kmax: int,
-        n_rbf: int,
-        msg_hidden: Sequence[int],
-        upd_hidden: Sequence[int],
-        act: str,
-        radial_basis: str = "gaussian",  # "gaussian" | "bessel"
-        rbf_gamma: Optional[float] = None,
-    ):
+    def __init__(self, *, Cs: int, Cv: int, n_layers: int, rc: float, kmax: int,
+                 n_rbf: int, msg_hidden: Sequence[int], upd_hidden: Sequence[int],
+                 act: str, radial_basis: str = "gaussian", rbf_gamma: Optional[float] = None,
+                 factorized: bool = True, shared: bool = False, smooth: bool = False):
         super().__init__()
-        self.Cs = int(Cs)
-        self.Cv = int(Cv)
-        self.n_layers = int(n_layers)
-        self.rc = float(rc)
-        self.kmax = int(kmax)
-        self.n_rbf = int(n_rbf)
-
+        self.Cs, self.Cv, self.n_layers = int(Cs), int(Cv), int(n_layers)
+        self.rc, self.kmax, self.n_rbf = float(rc), int(kmax), int(n_rbf)
+        if min(self.Cs, self.Cv, self.n_rbf) <= 0 or self.n_layers < 0 or self.kmax < 0:
+            raise ValueError("Invalid descriptor dimensions, n_layers or kmax")
+        if not math.isfinite(self.rc) or self.rc <= 0:
+            raise ValueError("rc must be finite and positive")
         self.cutoff = CosineCutoff(self.rc)
-
+        self.smooth = smooth
         rb = str(radial_basis).lower()
-        # Only used in __init__; no dynamic switching inside forward (TorchScript-friendly)
         if rb == "bessel":
             self.rbf = BesselRBF(self.n_rbf, self.rc)
-        else:
+        elif rb == "gaussian":
             self.rbf = GaussianRBF(self.n_rbf, self.rc, gamma=rbf_gamma)
-
+        else:
+            raise ValueError("radial_basis must be gaussian or bessel")
         self.layers = nn.ModuleList([
-            EquivMPNNLayer(
-                Cs=self.Cs, Cv=self.Cv, Er=self.n_rbf,
-                msg_hidden=msg_hidden, upd_hidden=upd_hidden, act=act
-            )
+            EquivMPNNLayer(Cs=self.Cs, Cv=self.Cv, Er=self.n_rbf,
+                           msg_hidden=msg_hidden, upd_hidden=upd_hidden, act=act,
+                           factorized=factorized, shared=shared)
             for _ in range(self.n_layers)
         ])
 
     def _build_pairs(self, qm_coords: Tensor) -> Tuple[Tensor, Tensor, Tensor]:
         B, N, _ = qm_coords.shape
-        rij = qm_coords[:, :, None, :] - qm_coords[:, None, :, :]  # (B,N,N,3)
-        r = torch.linalg.norm(rij, dim=-1)                         # (B,N,N)
-
+        rij = qm_coords[:, :, None, :] - qm_coords[:, None, :, :]
+        r = _safe_norm(rij)
         eye = torch.eye(N, device=qm_coords.device, dtype=torch.bool)[None, :, :]
         base = (~eye) & (r <= self.rc)
-
-        if self.kmax and self.kmax > 0:
-            inf = torch.full_like(r, float("inf"))
-            r_eff = torch.where(base, r, inf)
-
+        if self.kmax > 0:
+            r_eff = torch.where(base, r, torch.full_like(r, float("inf")))
             k = min(self.kmax, max(N - 1, 1))
             vals, idx = torch.topk(r_eff, k=k, dim=-1, largest=False)
-            finite = torch.isfinite(vals)
-
-            pair_mask_f = torch.zeros_like(r, dtype=torch.float32)
-            src = finite.to(pair_mask_f.dtype)
-            pair_mask_f.scatter_(-1, idx, src)
-            pair_mask = (pair_mask_f > 0.5) & base
+            pair_mask = torch.zeros_like(base.expand_as(r)).scatter(-1, idx, torch.isfinite(vals)) & base
         else:
             pair_mask = base
-
-        eps = 1e-12
-        r_safe = r.clamp_min(eps)
-        rhat = rij / r_safe[..., None]
+        rhat = rij / r.clamp_min(1e-12)[..., None]
         rhat = torch.where(pair_mask[..., None], rhat, torch.zeros_like(rhat))
         return r, rhat, pair_mask
 
     def _radial_embed(self, r: Tensor) -> Tensor:
-        fc = self.cutoff(r)
-        rb = self.rbf(r)
-        return rb * fc[..., None]  # (B,N,N,Er)
+        return self.rbf(r) * self.cutoff(r)[..., None]
 
     def forward(self, qm_coords: Tensor, h_s: Tensor, h_v: Tensor) -> Tuple[Tensor, Tensor]:
+        if self.n_layers == 0:
+            return h_s, h_v
         r, rhat, pair_mask = self._build_pairs(qm_coords)
         eij = self._radial_embed(r)
-
+        weight = pair_mask.to(r.dtype)
+        if self.smooth:
+            weight = weight * self.cutoff(r)
         for layer in self.layers:
-            h_s, h_v = layer(h_s, h_v, rhat, eij, pair_mask)
-
+            h_s, h_v = layer(h_s, h_v, rhat, eij, weight)
         return h_s, h_v
 
 
 # ============================================================
-# ESP feature injector (TorchScript-safe) + optional "heads" for fitting
+# Electrostatic feature injection
 # ============================================================
 class ESPInjector(nn.Module):
-    """
-    Always returns 5 tensors (TorchScript-safe; no None):
-      h_s:      (B,N,Cs)
-      h_v:      (B,N,3,Cv)
-      phi_feat: (B,N,Cs_phi)  (zeros if disabled)
-      Enorm:    (B,N,1)       (zeros if disabled)
-      Evec:     (B,N,3)       (zeros if disabled)
-    """
     def __init__(self, *, Cs: int, Cv: int, esp_cfg: dict, act: str):
         super().__init__()
-        self.Cs = int(Cs)
-        self.Cv = int(Cv)
-
+        self.Cs, self.Cv = int(Cs), int(Cv)
         self.use_phi = bool(esp_cfg.get("use_phi", True))
         self.use_E = bool(esp_cfg.get("use_E", True))
         self.inject_E_into_v = bool(esp_cfg.get("inject_E_into_v", True))
         self.add_E_norm_to_s = bool(esp_cfg.get("add_E_norm_to_s", True))
-
         self.Cs_phi = int(esp_cfg.get("Cs_phi", 32))
-        phi_hidden = esp_cfg.get("phi_hidden", [64, 64])
-        E_gate_hidden = esp_cfg.get("E_gate_hidden", [64, 64])
-
-        self.phi_mlp = self._mlp(1, self.Cs_phi, phi_hidden, act=act)
-
-        extra_s = 0
-        extra_s += self.Cs_phi if self.use_phi else 0
-        extra_s += 1 if (self.use_E and self.add_E_norm_to_s) else 0
+        self.phi_mlp = _mlp(1, self.Cs_phi, esp_cfg.get("phi_hidden", [64, 64]), act=act)
+        extra_s = (self.Cs_phi if self.use_phi else 0) + (1 if self.use_E and self.add_E_norm_to_s else 0)
         self.s_proj = nn.Linear(self.Cs + extra_s, self.Cs)
+        self.E_gate = _mlp(self.Cs + 1, self.Cv, esp_cfg.get("E_gate_hidden", [64, 64]), act=act)
 
-        self.E_gate = self._mlp(self.Cs + 1, self.Cv, E_gate_hidden, act=act)
-
-    @staticmethod
-    def _mlp(in_dim: int, out_dim: int, hidden: Sequence[int], *, act: str) -> nn.Module:
-        layers: List[nn.Module] = []
-        dims = [int(in_dim)] + [int(x) for x in hidden] + [int(out_dim)]
-        for i in range(len(dims) - 1):
-            layers.append(nn.Linear(dims[i], dims[i + 1]))
-            if i < len(dims) - 2:
-                if act == "silu":
-                    layers.append(nn.SiLU())
-                elif act == "relu":
-                    layers.append(nn.ReLU())
-                else:
-                    layers.append(nn.Tanh())
-        return nn.Sequential(*layers)
-
-    def forward(
-        self,
-        h_s0: Tensor,            # (B,N,Cs)
-        h_v0: Tensor,            # (B,N,3,Cv)
-        qm_coords: Tensor,       # (B,N,3)
-        mm_coords: Tensor,       # (B,M,3)
-        q_eff: Tensor,           # (B,M)
-        real_mm: Tensor,         # (B,M) bool
-    ) -> Tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
-        B = qm_coords.size(0)
-        N = qm_coords.size(1)
-
-        phi_feat = torch.zeros((B, N, self.Cs_phi), device=qm_coords.device, dtype=qm_coords.dtype)
-        Enorm = torch.zeros((B, N, 1), device=qm_coords.device, dtype=qm_coords.dtype)
-        Evec = torch.zeros((B, N, 3), device=qm_coords.device, dtype=qm_coords.dtype)
-
+    def forward(self, h_s0: Tensor, h_v0: Tensor, qm_coords: Tensor,
+                mm_coords: Tensor, q_eff: Tensor, real_mm: Tensor) -> Tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
+        B, N, _ = qm_coords.shape
+        phi_feat = qm_coords.new_zeros((B, N, self.Cs_phi))
+        Enorm = qm_coords.new_zeros((B, N, 1))
+        Evec = qm_coords.new_zeros((B, N, 3))
         if not (self.use_phi or self.use_E):
             return h_s0, h_v0, phi_feat, Enorm, Evec
-
         phi, Evec_raw = _esp_efield_masked(qm_coords, mm_coords, q_eff, real_mm)
-
         extras = torch.jit.annotate(List[Tensor], [])
-
         if self.use_phi:
             phi_feat = self.phi_mlp(phi.unsqueeze(-1))
             extras.append(phi_feat)
-
         if self.use_E:
             Evec = Evec_raw
-            Enorm = torch.linalg.norm(Evec, dim=-1, keepdim=True).clamp_min(1e-12)
+            Enorm = _safe_norm(Evec).unsqueeze(-1).clamp_min(1e-12)
             if self.add_E_norm_to_s:
                 extras.append(Enorm)
-
-        if len(extras) > 0:
-            h_s = self.s_proj(torch.cat([h_s0] + extras, dim=-1))
-        else:
-            h_s = h_s0
-
+        h_s = self.s_proj(torch.cat([h_s0] + extras, dim=-1)) if len(extras) > 0 else h_s0
         h_v = h_v0
         if self.use_E and self.inject_E_into_v:
-            gate_in = torch.cat([h_s, Enorm], dim=-1)
-            gamma = torch.tanh(self.E_gate(gate_in))
+            gamma = torch.tanh(self.E_gate(torch.cat([h_s, Enorm], dim=-1)))
             h_v = h_v + gamma[:, :, None, :] * Evec[:, :, :, None]
-
         return h_s, h_v, phi_feat, Enorm, Evec
 
 
 # ============================================================
-# Fitting (v0.1 Dense style, type-conditioned on atom type)
+# Optional environmental enrichment (independent of global ESP/E)
+# ============================================================
+class EnvironmentExtras(nn.Module):
+    """Aggregate local charge moments before applying atom-wise networks.
+
+    No learned MLP per QM-MM edge. Optional global field-gradient features
+    are formed from the full active MM environment. Both paths are additive
+    and are exactly zero for an empty MM environment.
+    """
+    __constants__ = ["enabled", "local_enabled", "field_enabled", "local_scalar", "local_vector", "field_vector", "split_charge"]
+
+    def __init__(self, Cs: int, Cv: int, local: dict, field: dict, act: str):
+        super().__init__()
+        self.local_enabled = bool(local.get("enabled", False))
+        self.field_enabled = bool(field.get("enabled", False))
+        self.enabled = self.local_enabled or self.field_enabled
+        self.local_scalar = self.local_enabled and bool(local.get("use_scalar", True))
+        self.local_vector = self.local_enabled and bool(local.get("use_vector", True))
+        self.field_vector = self.field_enabled and bool(field.get("use_vector", True))
+        self.rc = float(local.get("rc", 4.5))
+        self.n_rbf = int(local.get("n_rbf", 16))
+        charge_channels = str(local.get("charge_channels", "signed")).lower()
+        if charge_channels not in ("signed", "split"):
+            raise ValueError("local_mm.charge_channels must be signed or split")
+        self.split_charge = charge_channels == "split"
+        self.width = self.n_rbf * (2 if self.split_charge else 1)
+        if not math.isfinite(self.rc) or self.rc <= 0 or self.n_rbf <= 0:
+            raise ValueError("local_mm.rc and n_rbf must be positive")
+        if self.local_enabled and not (self.local_scalar or self.local_vector):
+            raise ValueError("Enable at least one local MM scalar/vector path")
+        if str(local.get("mode", "radial")) != "radial":
+            raise ValueError("local_mm.mode currently supports radial only")
+        self.cutoff = CosineCutoff(self.rc)
+        rb = str(local.get("radial_basis", "gaussian")).lower()
+        if rb == "gaussian":
+            gamma = local.get("rbf_gamma", None)
+            self.rbf = GaussianRBF(self.n_rbf, self.rc, gamma=None if gamma is None else float(gamma))
+        elif rb == "bessel":
+            self.rbf = BesselRBF(self.n_rbf, self.rc)
+        else:
+            raise ValueError("local_mm.radial_basis must be gaussian or bessel")
+        self.local_s = (_mlp(self.width, Cs, local.get("hidden", [64]), act=act)
+                        if self.local_scalar else nn.Identity())
+        self.local_v = (nn.Linear(self.width, Cv, bias=False)
+                        if self.local_vector else nn.Identity())
+        self.field_scale = float(field.get("scale", 1.0))
+        self.electric_scale = float(field.get("electric_scale", 1.0))
+        self.field_min_distance = float(field.get("min_distance", 1e-4))
+        if not all(math.isfinite(x) and x > 0 for x in (self.field_scale, self.electric_scale, self.field_min_distance)):
+            raise ValueError("field_gradient scales and min_distance must be positive finite")
+        self.field_s = (_mlp(2, Cs, field.get("hidden", [32]), act=act)
+                        if self.field_enabled else nn.Identity())
+        self.field_v = (nn.Linear(1, Cv, bias=False) if self.field_vector else nn.Identity())
+
+    def forward(self, h_s: Tensor, h_v: Tensor, qm: Tensor, mm: Tensor,
+                q: Tensor, active: Tensor, qm_groups: List[Tensor],
+                mm_groups: List[Tensor]) -> Tuple[Tensor, Tensor]:
+        # Inputs here are packed even in the static model. Only this optional
+        # pathway uses packing; the static QM-QM descriptor remains dense.
+        if not self.enabled:
+            return h_s, h_v
+        n = qm.size(0)
+        scalar_parts = torch.jit.annotate(List[Tensor], [])
+        vector_parts = torch.jit.annotate(List[Tensor], [])
+        field_s_parts = torch.jit.annotate(List[Tensor], [])
+        field_v_parts = torch.jit.annotate(List[Tensor], [])
+        for qi, mi0 in zip(qm_groups, mm_groups):
+            mi = mi0[active[mi0]]
+            x, y, charge = qm[qi], mm[mi], q[mi]
+            if self.local_enabled:
+                # Discrete topology only, recompute edge geometry with autograd.
+                delta = x.detach()[:, None, :] - y.detach()[None, :, :]
+                ij = ((delta * delta).sum(dim=-1) <= self.rc*self.rc).nonzero()
+                i, j = ij[:, 0], ij[:, 1]
+                d = x[i] - y[j]
+                r = _safe_norm(d)
+                radial = self.rbf(r) * self.cutoff(r)[..., None]
+                w = radial * charge[j, None]
+                if self.split_charge:
+                    w = torch.cat((radial * charge[j,None].clamp_min(0),
+                                   radial * (-charge[j,None]).clamp_min(0)), dim=-1)
+                if self.local_scalar:
+                    scalar_parts.append(w.new_zeros((x.size(0), self.width)).index_add(0, i, w))
+                if self.local_vector:
+                    rhat = d / r.clamp_min(1e-12)[..., None]
+                    moment = rhat[..., None] * w[:, None, :]
+                    vector_parts.append(w.new_zeros((x.size(0), 3, self.width)).index_add(0, i, moment))
+            if self.field_enabled:
+                # T_ab = d E_a / d r_b. This is the analytic point-charge
+                # tensor away from the minimum-distance guard, not a learned
+                # MM multipole. No rank-2 edge tensor is materialized.
+                d = x[:, None, :] - y[None, :, :]
+                inv = (d*d).sum(dim=-1).clamp_min(self.field_min_distance**2).rsqrt()
+                u = d * inv[..., None]
+                z = _coulomb_factor() * charge[None, :] * inv**3
+                T = (z.sum(dim=-1)[:, None, None] * torch.eye(3, device=x.device, dtype=x.dtype)
+                     - 3.0 * torch.einsum("ij,ija,ijb->iab", z, u, u)) / self.field_scale
+                E = (z[..., None] * d).sum(dim=1) / self.electric_scale
+                TE = torch.bmm(T, E.unsqueeze(-1)).squeeze(-1)
+                Tnorm = _safe_norm(T.reshape(x.size(0), 9))
+                ETE = (E * TE).sum(dim=-1)
+                field_s_parts.append(torch.stack((Tnorm, ETE), dim=-1))
+                if self.field_vector:
+                    field_v_parts.append(TE.unsqueeze(-1))
+        order = torch.cat(qm_groups)
+        if self.local_scalar:
+            raw = qm.new_zeros((n, self.width)).index_copy(0, order, torch.cat(scalar_parts))
+            # Center the MLP at zero: absent environment gives no correction.
+            h_s = h_s + (self.local_s(raw) - self.local_s(raw.new_zeros((1,self.width))))
+        if self.local_vector:
+            raw_v = qm.new_zeros((n,3,self.width)).index_copy(0, order, torch.cat(vector_parts))
+            h_v = h_v + self.local_v(raw_v)
+        if self.field_enabled:
+            fs = qm.new_zeros((n,2)).index_copy(0, order, torch.cat(field_s_parts))
+            h_s = h_s + (self.field_s(fs) - self.field_s(fs.new_zeros((1,2))))
+            if self.field_vector:
+                fv = qm.new_zeros((n,3,1)).index_copy(0, order, torch.cat(field_v_parts))
+                h_v = h_v + self.field_v(fv)
+        return h_s, h_v
+
+
+# ============================================================
+# Atom-type-conditioned fitting
 # ============================================================
 class Fitting(nn.Module):
     def __init__(self, n_types: int, in_features: int, neuron: Sequence[int]):
         super().__init__()
         self.n_types = int(n_types)
         self.neuron = [int(x) for x in neuron]
-
+        if not self.neuron or min(self.neuron) <= 0:
+            raise ValueError("fitting_net.neuron must contain positive widths")
         layers: List[nn.Module] = [Dense(self.n_types, in_features, self.neuron[0], activation=True)]
         for i in range(len(self.neuron) - 1):
             layers.append(Dense(self.n_types, self.neuron[i], self.neuron[i + 1], activation=True, residual=True))
@@ -515,11 +526,11 @@ class Fitting(nn.Module):
 
     def forward(self, x: Tensor, channels: Tensor) -> Tensor:
         y, _ = self.net((x, channels))
-        return y  # (B,N,1)
+        return y
 
 
 # ============================================================
-# Main model (v0.1 style) + configurable extra fitting features (TorchScript-safe)
+# Model / configuration / derivative heads
 # ============================================================
 class PAiNNMMEquivariant(nn.Module):
     def __init__(self, cfg: dict):
@@ -528,51 +539,41 @@ class PAiNNMMEquivariant(nn.Module):
         dcfg = m.get("descriptor", {}) or {}
         ecfg = m.get("esp", {}) or {}
         fcfg = m.get("fitting_net", {}) or {}
-
+        self.validate_inputs = bool(m.get("validate_inputs", True))
         self.n_types = int(m.get("n_types", dcfg.get("n_types", fcfg.get("n_types", 6))))
-
         Cs = int(dcfg.get("Cs", 128))
         Cv = int(dcfg.get("Cv", 32))
         act = str(dcfg.get("act", "tanh")).lower()
-
-        # Type embedding
+        if min(self.n_types, Cs, Cv) <= 0:
+            raise ValueError("n_types, Cs and Cv must be positive")
+        if act not in ("tanh", "silu", "relu"):
+            raise ValueError("descriptor.act must be tanh, silu or relu")
         self.type_embed = nn.Embedding(self.n_types, Cs)
         nn.init.normal_(self.type_embed.weight, mean=0.0, std=0.1)
-
-        # ESP injector
         self.esp_injector = ESPInjector(Cs=Cs, Cv=Cv, esp_cfg=ecfg, act=act)
-
-        # Optional gaussian gamma coercion (TorchScript-safe / deterministic)
+        self.env_extras = EnvironmentExtras(Cs, Cv, m.get("local_mm", {}) or {},
+                                            m.get("field_gradient", {}) or {}, act)
         gamma_val = dcfg.get("rbf_gamma", None)
         rbf_gamma: Optional[float] = float(gamma_val) if gamma_val is not None else None
-
         self.descriptor = EquivDescriptor(
-            Cs=Cs, Cv=Cv,
-            n_layers=int(dcfg.get("n_layers", 3)),
-            rc=float(dcfg.get("rc", 6.0)),
-            kmax=int(dcfg.get("kmax", 0)),
+            Cs=Cs, Cv=Cv, n_layers=int(dcfg.get("n_layers", 3)),
+            rc=float(dcfg.get("rc", 6.0)), kmax=int(dcfg.get("kmax", 0)),
             n_rbf=int(dcfg.get("n_rbf", 32)),
             msg_hidden=tuple(dcfg.get("msg_hidden", [256, 256])),
             upd_hidden=tuple(dcfg.get("upd_hidden", [256, 256])),
-            act=act,
-            radial_basis=str(dcfg.get("radial_basis", "gaussian")),
-            rbf_gamma=rbf_gamma,
+            act=act, radial_basis=str(dcfg.get("radial_basis", "gaussian")), rbf_gamma=rbf_gamma,
+            factorized=bool(dcfg.get("factorized_messages", True)),
+            shared=bool(dcfg.get("shared_message_mlp", False)),
+            smooth=bool(dcfg.get("smooth_message_cutoff", False)),
         )
-
-        # ----------------------------
-        # Fitting feature toggles
-        # ----------------------------
-        inv_cfg = (fcfg.get("extra_invariants", {}) or {})
-        espf_cfg = (fcfg.get("extra_esp_features", {}) or {})
-
+        inv_cfg = fcfg.get("extra_invariants", {}) or {}
+        espf_cfg = fcfg.get("extra_esp_features", {}) or {}
         self.fit_use_v_norm = bool(inv_cfg.get("use_v_norm", True))
         self.fit_use_v_sum_norm = bool(inv_cfg.get("use_v_sum_norm", False))
         self.fit_use_v2 = bool(inv_cfg.get("use_v2", False))
-
         self.fit_add_phi_feat = bool(espf_cfg.get("add_phi_feat", False))
         self.fit_add_E_norm = bool(espf_cfg.get("add_E_norm", False))
         self.fit_add_vsum_dot_Ehat = bool(espf_cfg.get("add_vsum_dot_Ehat", False))
-
         fit_in = Cs
         if self.fit_use_v_norm:
             fit_in += Cv
@@ -581,132 +582,105 @@ class PAiNNMMEquivariant(nn.Module):
         if self.fit_use_v2:
             fit_in += 1
         if self.fit_add_phi_feat:
-            fit_in += int(self.esp_injector.Cs_phi)
+            fit_in += self.esp_injector.Cs_phi
         if self.fit_add_E_norm:
             fit_in += 1
         if self.fit_add_vsum_dot_Ehat:
             fit_in += 1
+        self.fitting = Fitting(self.n_types, fit_in, tuple(fcfg.get("neuron", [240, 240, 240])))
 
-        self.fitting = Fitting(
-            n_types=self.n_types,
-            in_features=fit_in,
-            neuron=tuple(fcfg.get("neuron", [240, 240, 240])),
-        )
+    def _validate_inputs(self, qm_coords: Tensor, atom_types: Tensor, mm_coords: Tensor,
+                         mm_Q: Tensor, mm_type: Tensor) -> None:
+        if qm_coords.dim() != 3 or qm_coords.size(2) != 3 or qm_coords.size(0) < 1 or qm_coords.size(1) < 1:
+            raise ValueError("qm_coords must have shape (B,Nq,3), B,Nq > 0")
+        B, N, _ = qm_coords.shape
+        if mm_coords.dim() != 3 or mm_coords.size(0) != B or mm_coords.size(2) != 3:
+            raise ValueError("mm_coords must have shape (B,Nm,3)")
+        if mm_Q.dim() != 2 or mm_Q.size(0) != B or mm_Q.size(1) != mm_coords.size(1) or mm_type.shape != mm_Q.shape:
+            raise ValueError("mm_Q and mm_type must have shape (B,Nm)")
+        if atom_types.dim() == 1:
+            if atom_types.size(0) != N:
+                raise ValueError("atom_types must have Nq entries")
+        elif atom_types.dim() == 2:
+            if atom_types.size(0) != B or atom_types.size(1) != N:
+                raise ValueError("atom_types must have shape (B,Nq)")
+        else:
+            raise ValueError("atom_types must have shape (Nq,) or (B,Nq)")
+        if atom_types.dtype != torch.int64 and atom_types.dtype != torch.int32:
+            raise TypeError("atom_types must contain integer species indices")
+        if bool(((atom_types < 0) | (atom_types >= self.n_types)).any()):
+            raise ValueError("atom_types outside configured species range")
+        if not qm_coords.is_floating_point() or qm_coords.dtype != mm_coords.dtype or qm_coords.dtype != mm_Q.dtype:
+            raise TypeError("Coordinates and charges must share a floating dtype")
+        if qm_coords.device != mm_coords.device or qm_coords.device != mm_Q.device or qm_coords.device != mm_type.device or qm_coords.device != atom_types.device:
+            raise ValueError("All inputs must be on the same device")
 
-    def forward(
-        self,
-        qm_coords: Tensor,
-        atom_types: Tensor,
-        mm_coords: Tensor,
-        mm_Q: Tensor,
-        mm_type: Tensor
-    ) -> Dict[str, Tensor]:
-
+    def forward(self, qm_coords: Tensor, atom_types: Tensor, mm_coords: Tensor,
+                mm_Q: Tensor, mm_type: Tensor) -> Dict[str, Tensor]:
+        if self.validate_inputs:
+            self._validate_inputs(qm_coords, atom_types, mm_coords, mm_Q, mm_type)
         qm_coords = qm_coords.requires_grad_(True)
         mm_coords = mm_coords.requires_grad_(True)
         mm_Q = mm_Q.requires_grad_(True)
-
         atom_types_l = atom_types.long()
-        ch = _assert_batch_atom_types_constant(atom_types_l)
-
-        real_mm = (mm_type > 0)
-        mm_mask = real_mm.to(mm_Q.dtype)
-        q_eff = mm_Q * mm_mask
-
-        h_s0 = self.type_embed(atom_types_l)  # (B,N,Cs)
-
+        ch = _assert_batch_atom_types_constant(atom_types_l) if self.validate_inputs else (atom_types_l[0] if atom_types_l.dim() == 2 else atom_types_l)
         B, Nq, _ = qm_coords.shape
-        Cv = self.descriptor.Cv
-        h_v0 = torch.zeros((B, Nq, 3, Cv), device=qm_coords.device, dtype=qm_coords.dtype)
-
-        # ESP inject + heads
+        real_mm = mm_type > 0
+        mm_mask = real_mm.to(mm_Q.dtype)
+        q_eff = torch.where(real_mm, mm_Q, torch.zeros_like(mm_Q))
+        # Correct the legacy 1-D species path: broadcast over the batch.
+        h_s0 = self.type_embed(ch).unsqueeze(0).expand(B, Nq, self.descriptor.Cs)
+        h_v0 = qm_coords.new_zeros((B, Nq, 3, self.descriptor.Cv))
         h_s, h_v, phi_feat, Enorm, Evec = self.esp_injector(h_s0, h_v0, qm_coords, mm_coords, q_eff, real_mm)
-
-        # Descriptor
+        if self.env_extras.enabled:
+            M = mm_coords.size(1)
+            qi = torch.arange(B*Nq, device=qm_coords.device).reshape(B,Nq)
+            mi = torch.arange(B*M, device=qm_coords.device).reshape(B,M)
+            qgroups = torch.jit.annotate(List[Tensor], [])
+            mgroups = torch.jit.annotate(List[Tensor], [])
+            for b in range(B):
+                qgroups.append(qi[b])
+                mgroups.append(mi[b])
+            hs, hv = self.env_extras(h_s.reshape(B*Nq,-1), h_v.reshape(B*Nq,3,self.descriptor.Cv),
+                                    qm_coords.reshape(B*Nq,3), mm_coords.reshape(B*M,3),
+                                    q_eff.reshape(-1), real_mm.reshape(-1), qgroups, mgroups)
+            h_s = hs.reshape(B,Nq,self.descriptor.Cs)
+            h_v = hv.reshape(B,Nq,3,self.descriptor.Cv)
         h_s, h_v = self.descriptor(qm_coords, h_s, h_v)
-
-        # Fitting feature build (TorchScript-safe)
         parts = torch.jit.annotate(List[Tensor], [h_s])
-
-        v = h_v  # (B,N,3,Cv)
-
+        v = h_v
         if self.fit_use_v_norm:
-            v_norm = torch.sqrt((v * v).sum(dim=2).clamp_min(1e-12))  # (B,N,Cv)
-            parts.append(v_norm)
-
+            parts.append((v * v).sum(dim=2).clamp_min(1e-12).sqrt())
         if self.fit_use_v_sum_norm:
-            v_sum = v.sum(dim=3)  # (B,N,3)
-            v_sum_norm = torch.linalg.norm(v_sum, dim=-1, keepdim=True).clamp_min(1e-12)  # (B,N,1)
-            parts.append(v_sum_norm)
-
+            parts.append(_safe_norm(v.sum(dim=3)).unsqueeze(-1).clamp_min(1e-12))
         if self.fit_use_v2:
-            v2 = (v * v).sum(dim=2).sum(dim=2, keepdim=True)  # (B,N,1)
-            parts.append(v2)
-
+            parts.append((v * v).sum(dim=2).sum(dim=2, keepdim=True))
         if self.fit_add_phi_feat:
             parts.append(phi_feat)
-
         if self.fit_add_E_norm:
             parts.append(Enorm)
-
         if self.fit_add_vsum_dot_Ehat:
-            eps = 1e-12
-            v_sum = v.sum(dim=3)  # (B,N,3)
-            Ehat = Evec / (Enorm.clamp_min(eps))  # safe even if Evec=0
-            vsum_dot_Ehat = (v_sum * Ehat).sum(dim=-1, keepdim=True)  # (B,N,1)
-            parts.append(vsum_dot_Ehat)
-
+            Ehat = Evec / Enorm.clamp_min(1e-12)
+            parts.append((v.sum(dim=3) * Ehat).sum(dim=-1, keepdim=True))
         feats = torch.cat(parts, dim=-1)
-
-        atom_E = self.fitting(feats, ch)  # (B,N,1)
-        energy = atom_E.sum(dim=1)        # (B,1)
-
-        retain = bool(self.training)
-        create = bool(self.training)
+        atom_E = self.fitting(feats, ch)
+        energy = atom_E.sum(dim=1)
         g_qm_opt, g_qeff_opt, g_R_opt = torch.autograd.grad(
-            outputs=[energy.sum()],
-            inputs=[qm_coords, q_eff, mm_coords],
-            retain_graph=retain,
-            create_graph=create,
-            allow_unused=True,
+            outputs=[energy.sum()], inputs=[qm_coords, q_eff, mm_coords],
+            retain_graph=self.training, create_graph=self.training, allow_unused=True,
         )
-
         g_qm = g_qm_opt if g_qm_opt is not None else torch.zeros_like(qm_coords)
         g_qeff = g_qeff_opt if g_qeff_opt is not None else torch.zeros_like(q_eff)
         g_R = g_R_opt if g_R_opt is not None else torch.zeros_like(mm_coords)
-
-        g_R_masked = g_R * mm_mask.unsqueeze(-1)
-
-        mm_esp = g_qeff * mm_mask
-
+        g_R_masked = torch.where(real_mm.unsqueeze(-1), g_R, torch.zeros_like(g_R))
+        mm_esp = torch.where(real_mm, g_qeff, torch.zeros_like(g_qeff))
         valid = real_mm & (mm_Q.abs() > 0)
         safe_q = torch.where(valid, mm_Q, torch.ones_like(mm_Q))
-        mm_esp_grad = (g_R / safe_q.unsqueeze(-1)) * valid.unsqueeze(-1).to(g_R.dtype)
-
+        mm_esp_grad = (g_R_masked / safe_q.unsqueeze(-1)) * valid.unsqueeze(-1).to(g_R.dtype)
         return {
-            "energy": energy,
-            "dE": energy,
-
-            "qm_grad": g_qm,
-            "qm_grad_high": g_qm,
-            "qm_grad_low": g_qm,
-            "qm_dgrad": g_qm,
-
-            "mm_grad": g_R_masked,
-            "mm_grad_high": g_R_masked,
-            "mm_grad_low": g_R_masked,
-            "mm_dgrad": g_R_masked,
-
-            "mm_esp": mm_esp,
-            "mm_espgrad_d": mm_esp_grad,
-            "mm_espgrad_high": mm_esp_grad,
-            "mm_espgrad_low": mm_esp_grad,
+            "energy": energy, "dE": energy,
+            "qm_grad": g_qm, "qm_grad_high": g_qm, "qm_grad_low": g_qm, "qm_dgrad": g_qm,
+            "mm_grad": g_R_masked, "mm_grad_high": g_R_masked, "mm_grad_low": g_R_masked, "mm_dgrad": g_R_masked,
+            "mm_esp": mm_esp, "mm_espgrad_d": mm_esp_grad,
+            "mm_espgrad_high": mm_esp_grad, "mm_espgrad_low": mm_esp_grad,
         }
-
-
-#model:
-#  descriptor:
-#    rc: 6.0
-#    n_rbf: 32
-#    radial_basis: gaussian   # gaussian | bessel
-#    rbf_gamma: null          # only for gaussian (optional)

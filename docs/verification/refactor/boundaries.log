@@ -1,0 +1,65 @@
+Training and testing web artifacts match sources
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | checkpoint | cpu
+Layout: packed | 2 frames
+Energy mode: diff_demean | reference=0.28815103 | scale=1
+Output: /tmp/tmpjsd_5ior/relocated/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 98.4 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 66.4 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                  0.10292   eV
+mm_grad                         component            0.00165063   eV/Å
+mm_grad                         magnitude            0.00273438   eV/Å
+mm_grad                         vector_error         0.00285898   eV/Å
+qm_grad                         component             0.0707494   eV/Å
+qm_grad                         magnitude             0.0952032   eV/Å
+qm_grad                         vector_error           0.122542   eV/Å
+
+Evaluation complete: /tmp/tmpjsd_5ior/relocated/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | checkpoint | cpu
+Layout: packed | 2 frames
+Energy mode: diff_demean | reference=0.28815103 | scale=1
+Output: /tmp/tmpjsd_5ior/relocated/evaluation
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 98.4 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 66.4 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                  0.10292   eV
+mm_grad                         component            0.00165063   eV/Å
+mm_grad                         magnitude            0.00273438   eV/Å
+mm_grad                         vector_error         0.00285898   eV/Å
+qm_grad                         component             0.0707494   eV/Å
+qm_grad                         magnitude             0.0952032   eV/Å
+qm_grad                         vector_error           0.122542   eV/Å
+
+Evaluation complete: /tmp/tmpjsd_5ior/relocated/evaluation
+
+MLP-QMMM | MODEL EVALUATION
+Model: DeepPotMMFlex | checkpoint | cpu
+Layout: packed | 2 frames
+Energy mode: diff_demean | reference=0.28815103 | scale=1
+Output: /tmp/tmpjsd_5ior/legacy
+
+  Evaluation 1/1 batches
+  mm_grad: mean angular error 98.4 deg (5 nonzero vector pairs)
+  qm_grad: mean angular error 66.4 deg (7 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                  0.10292   eV
+mm_grad                         component            0.00165063   eV/Å
+mm_grad                         magnitude            0.00273438   eV/Å
+mm_grad                         vector_error         0.00285898   eV/Å
+qm_grad                         component             0.0707494   eV/Å
+qm_grad                         magnitude             0.0952032   eV/Å
+qm_grad                         vector_error           0.122542   eV/Å
+
+Evaluation complete: /tmp/tmpjsd_5ior/legacy
+Manifest, relocation, custom checkpoint, incomplete-run guard, normalization consistency, legacy fallback and output safety PASS

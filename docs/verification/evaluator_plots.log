@@ -1,0 +1,25 @@
+
+MLP-QMMM | MODEL EVALUATION
+Model: PAiNNMMEquivariantFlex | state_dict | cpu
+Layout: packed | 2 frames
+Energy mode: diff_demean | reference=0.28815103 | scale=1
+Output: /tmp/tester_egnn_flex.bVjP/run/plot_evaluation
+
+  Evaluation 1/1 batches
+  qm_grad: mean angular error 53.1 deg (7 nonzero vector pairs)
+  mm_espgrad: mean angular error 157 deg (5 nonzero vector pairs)
+  mm_grad: mean angular error 157 deg (5 nonzero vector pairs)
+
+Target                          Representation      RMSE            Units
+energy                          scalar                  3.59556   kcal/mol
+qm_grad                         component              0.453039   kcal/mol/Å
+qm_grad                         magnitude              0.709113   kcal/mol/Å
+qm_grad                         vector_error           0.784687   kcal/mol/Å
+mm_espgrad                      component              0.194486   kcal/mol/(e Å)
+mm_espgrad                      magnitude              0.312745   kcal/mol/(e Å)
+mm_espgrad                      vector_error            0.33686   kcal/mol/(e Å)
+mm_grad                         component             0.0421915   kcal/mol/Å
+mm_grad                         magnitude             0.0674939   kcal/mol/Å
+mm_grad                         vector_error          0.0730779   kcal/mol/Å
+
+Evaluation complete: /tmp/tester_egnn_flex.bVjP/run/plot_evaluation

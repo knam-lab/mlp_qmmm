@@ -1,0 +1,230 @@
+trainer:
+  seed: 42
+  epochs: 500
+  batch_size: 16
+  num_workers: 0
+  pin_memory: true
+  persistent_workers: false
+  val_fraction: 0.2
+  test_fraction: 0.1
+  mm_equal_frame_weight: true
+  qm_equal_frame_weight: false
+  energy_stats_scope: train
+  rot_aug: false
+  center: true
+  val_rot_eval: false
+  test_rot_eval: false
+  grad_clip: 5.0
+  amp: 'off'
+  early_stop_patience: 20
+  early_stop_min_delta: 0.0001
+  monitor: val_unw
+  print_units: kcal/mol
+  print_detail: short
+  print_every: 1
+  progress_every: 20
+  live_progress: true
+  save_progress: true
+  save_script_every: 0
+  export_script: false
+  save_last: true
+  overwrite: false
+  save_test_data: true
+  max_qm_atoms_per_batch: 3000
+  max_qq_pairs_per_batch: 100000
+  max_qmmm_pairs_per_batch: 5000000
+  goal_stop:
+    enabled: false
+    check_every: 1
+    patience: 1
+    units: kcal
+    thresholds: {}
+  out_dir: runs/egnn_flex
+  device: cuda
+  species:
+  - 1
+  - 6
+  - 7
+  - 8
+  - 15
+  - 16
+optim:
+  lr: 0.0005
+  weight_decay: 0.0
+  schedule: plateau
+  plateau:
+    factor: 0.5
+    patience: 10
+    min_lr: 1.0e-06
+    threshold: 0.0001
+  exponential:
+    factor: 0.99
+    min_lr: 1.0e-06
+  mixed:
+    exp_factor: 0.99
+    min_lr: 1.0e-06
+    patience: 8
+    threshold: 0.0001
+    plat_factor: 0.5
+    cooldown: 0
+weighting:
+  uncertainty: false
+weight_schedule:
+  energy_keys:
+  - dE
+  - energy
+  grad_keys:
+  - qm_*
+  - mm_*
+  w_ene: 1.0
+  w_grad_max: 100.0
+adapter_kwargs:
+  energy_mode: diff_demean
+  input_units: ev
+  flex: true
+  max_mm: null
+  energy_outlier: false
+  de_outlier: false
+  grad_outlier: false
+  workers: 1
+  write_summary: true
+  max_qm: null
+masks: {}
+adapter: numpy_folder
+input: ./dataset/*.npz
+model:
+  architecture: egnn_flex
+  validate_inputs: true
+  descriptor:
+    Cs: 64
+    Cv: 16
+    n_layers: 3
+    rc: 6.0
+    kmax: 0
+    n_rbf: 24
+    radial_basis: gaussian
+    rbf_gamma: null
+    msg_hidden:
+    - 128
+    - 128
+    upd_hidden:
+    - 128
+    - 128
+    act: tanh
+    factorized_messages: true
+    shared_message_mlp: true
+    smooth_message_cutoff: true
+  esp:
+    use_phi: true
+    use_E: true
+    inject_E_into_v: true
+    add_E_norm_to_s: true
+    Cs_phi: 16
+    phi_hidden:
+    - 32
+    - 32
+    E_gate_hidden:
+    - 32
+    - 32
+  local_mm:
+    enabled: true
+    mode: radial
+    rc: 4.5
+    n_rbf: 16
+    radial_basis: gaussian
+    rbf_gamma: null
+    charge_channels: signed
+    hidden:
+    - 64
+    use_scalar: true
+    use_vector: true
+  field_gradient:
+    enabled: false
+    hidden:
+    - 32
+    use_vector: true
+    scale: 1.0
+    electric_scale: 1.0
+    min_distance: 0.0001
+  fitting_net:
+    neuron:
+    - 128
+    - 128
+    - 128
+    extra_invariants:
+      use_v_norm: true
+      use_v_sum_norm: false
+      use_v2: false
+    extra_esp_features:
+      add_phi_feat: false
+      add_E_norm: false
+      add_vsum_dot_Ehat: false
+  module: mlp_qmmm.b_nn_types.painn_mm_flex
+  class: PAiNNMMEquivariantFlex
+  inputs:
+  - qm_coords
+  - atom_types
+  - mm_coords
+  - mm_Q
+  - mm_type
+  - qm_batch
+  - mm_batch
+  - num_graphs
+losses:
+  energy:
+    type: mse
+    weight: 1.0
+  qm_dgrad:
+    type: mse
+    weight: 1.0
+  mm_espgrad_d:
+    type: mse
+    weight: 1.0
+
+run_dir: ./runs/egnn_flex
+output_dir: null
+device: auto
+batch_size: 16
+model_source: auto
+model_file: null
+allow_custom_model: false
+dataset:
+  source: saved
+  path: null
+  adapter: numpy_folder
+  input_units: ev
+  adapter_kwargs: {}
+targets: null
+units: kcal
+vector_mode: both
+center: null
+normalization: null
+derive_mm_grad: true
+max_frames: null
+seed: 42
+overwrite: false
+plots:
+  enabled: true
+  parity: true
+  density: true
+  residual: true
+  learning_curves: true
+  max_points: 50000
+  dpi: 160
+export:
+  predictions: true
+  csv: false
+  per_frame: true
+symmetry:
+  enabled: true
+  frames: 3
+  translation: true
+  rotation: true
+  reflection: true
+  permutation: true
+benchmark:
+  enabled: true
+  warmup: 3
+  repeats: 10
+bridge_meta: false
+

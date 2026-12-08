@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Client-side configuration builder for MLP-QMMM static and flexible trainers.">
+<title>MLP-QMMM | Configuration Studio</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="schema-data.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M7 11L20 6 33 15 29 31 13 33 7 11M20 6L13 33M7 11L33 15M20 6L29 31"/><circle cx="7" cy="11" r="3"/><circle cx="20" cy="6" r="3"/><circle cx="33" cy="15" r="3"/><circle cx="29" cy="31" r="3"/><circle cx="13" cy="33" r="3"/></svg></div><div><strong>MLP-QMMM</strong><small>Configuration Studio</small></div></div><span class="privacy">LOCAL ONLY · NO UPLOADS</span></header>
+<main><section class="intro"><p class="eyebrow">TRAINING WORKBENCH / 01</p><h1>Build your QM/MM training configuration.</h1><p>Configure the dataset, architecture and optimization. Export a YAML file for your local workstation or HPC job.</p></section>
+<div class="workspace"><div class="editor">
+<section class="panel" id="architecture"><div class="section-head"><span>01</span><div><h2>Architecture</h2><p>Choose a model and batching strategy.</p></div></div><div class="fields" id="selectors"></div><div id="preset-actions" class="actions"><button type="button" id="defaults" class="secondary">Model defaults</button><button type="button" id="efficient" class="secondary">Efficient E-GNN preset</button></div><div id="model-fields"></div></section>
+<section class="panel" id="dataset"><div class="section-head"><span>02</span><div><h2>Dataset &amp; adapter</h2><p>File paths refer to the training host, not this browser.</p></div></div><div class="fields" id="dataset-fields"></div><div id="adapter-fields"></div></section>
+<section class="panel" id="loss-section"><div class="section-head"><span>03</span><div><h2>Supervision &amp; loss</h2><p>Gradient targets follow the selected energy surface.</p></div></div><div id="loss-fields"></div><div id="weight-fields"></div></section>
+<section class="panel" id="training"><div class="section-head"><span>04</span><div><h2>Training &amp; resources</h2><p>Control dataset splits, batch budgets, and output.</p></div></div><div id="trainer-fields"></div></section>
+<section class="panel" id="optimization"><div class="section-head"><span>05</span><div><h2>Optimizer &amp; scheduler</h2><p>Adam with configurable learning-rate scheduling.</p></div></div><div id="optim-fields"></div></section>
+</div><aside class="preview panel"><div class="preview-top"><div><p class="eyebrow">LIVE OUTPUT</p><h2>Training YAML</h2></div><span id="status" role="status" aria-live="polite" class="status">Checking</span></div><div id="messages" aria-live="polite"></div><pre id="yaml" tabindex="0"></pre><div class="actions"><button type="button" id="download" class="primary">Download YAML</button><button type="button" id="copy" class="secondary">Copy</button></div><div class="command"><small>VALIDATE ON TRAINING HOST</small><code id="check-command"></code><small>TRAIN</small><code id="run-command"></code></div><div class="actions"><button type="button" id="reset" class="text-button">Reset configuration</button><button type="button" id="save-json" class="text-button">Save editable JSON</button><label class="text-button file-label">Load JSON<input type="file" id="load-json" accept=".json,application/json"></label></div><p class="footnote">Browser checks are preliminary. Use the backend's strict schema and runtime checks before training. No paths or values leave this page.</p></aside></div>
+</main><footer>MLP-QMMM · Static + packed training · Schema-driven configuration · <a href="README.md">Hosting instructions</a></footer>
+<noscript>Enable JavaScript to use the configuration builder.</noscript>
+<p style="text-align:center;padding:12px"><a href="testing/">Open trained-model Evaluation Studio</a></p></body></html>

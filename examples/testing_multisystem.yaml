@@ -1,0 +1,20 @@
+# Saved test archive automatically restores per-system or composition references.
+run_dir: ./runs/multisystem
+device: auto
+batch_size: 4
+units: kcal
+# For an external dataset, provide raw units and the matching system name if using system_mean.
+dataset:
+  source: external
+  datasets:
+    - name: chorismate_mutase
+      input: './external/CM/*.npz'
+    - name: dhfr
+      input: './external/DHFR/*.npz'
+  adapter_kwargs:
+    energy_unit: hartree
+    gradient_unit: hartree/bohr
+    coordinate_unit: angstrom
+    input_gradient_type: force
+plots:
+  enabled: true

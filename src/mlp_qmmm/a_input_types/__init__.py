@@ -1,2 +1,1 @@
-# src/mlp_qmmm/__init__.py
-__all__ = []
+"""Input adapters, loaded lazily by a_parser."""

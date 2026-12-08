@@ -1,0 +1,39 @@
+# MLP-QMMM evaluation suite
+
+The evaluator is independent of architecture and uses the same dataset/label/shape/mask conventions as the trainers. It requires the integrated training release. Install with `pip install -e '.[evaluation]'` for plots. Without matplotlib use `plots.enabled: false`.
+
+## Run
+
+```bash
+mlp-qmmm-test examples/testing.yaml --check-config
+mlp-qmmm-test examples/testing.yaml
+# Existing module style:
+python -m mlp_qmmm.c_testing examples/testing.yaml
+# Quick run using an existing training folder:
+python -m mlp_qmmm.c_testing runs/egnn_flex --device cuda --units kcal
+```
+
+`--check-config` checks options, not availability of files, model weights, data labels or GPU hardware. `--schema` prints the JSON schema. All paths are relative to the process working directory, except `model_file`, which is relative to `run_dir` unless absolute. Use trusted local model artifacts only: TorchScript files and custom imported Python code are executable. State dictionary/checkpoint loading uses `weights_only=True`; never disable this for untrusted checkpoints. Auto prefers the saved final state dictionary plus `config_used.yml`, then TorchScript, then checkpoint. Use `model_source: checkpoint` or `torchscript` explicitly with `model_file` to override. The flexible architecture does not require TorchScript. The model's training configuration, species map and input ordering must be retained. The automatic registry supports the four built-in architectures; explicitly set `allow_custom_model: true` only for a trusted custom installed model matching the trainer's contract.
+
+New runs use `run_manifest.json` to discover model and saved test artifacts; old runs retain conventional filename discovery. The default saved dataset is `test_data.npz`; packed archives use `qm_ptr`, `mm_ptr`, `num_graphs`. A training run must have a nonempty saved test split or the user must provide an external labeled dataset. For external evaluation use `dataset.source: external`, `dataset.path` (glob, folder or list for adapters), `dataset.adapter`, and independent raw units under `dataset.adapter_kwargs` (`energy_unit`, `gradient_unit`, `coordinate_unit`, `input_gradient_type`). The legacy `dataset.input_units` preset remains a fallback. External evaluation disables outlier filtering; never filter out poorly predicted frames for a performance claim. The trained energy mode, species mapping and saved normalization are retained; `adapter_kwargs` may specify parser workers and static MM padding bounds. External inputs must match the trained chemical species and static QM order where applicable. Transferability claims require truly independent data; the synthetic regression tests reuse demo labels only to check mechanics.
+
+## Energy and metrics
+
+Energy is reconstructed as `E_physical = scale_eV * E_model + reference_eV`. Coordinate and charge derivatives are multiplied by `scale_eV` (reference derivatives vanish). The saved targets have normalized energy but physical derivatives. Reference raw energies, if present, are checked against the saved normalized labels. The evaluator uses normalized targets converted back to physical units, subject to float32 label precision. This does not produce high-level total energy from a delta model: the output is the learned correction, not the baseline plus correction. Legacy scaled training may have used inconsistent force supervision; restoring scale cannot fix an incorrectly trained model. Missing metadata for non-raw modes must be supplied explicitly as `normalization: {mode: diff_demean, reference_eV: ..., scale_eV: ...}` using the original training statistics (never refit on test data). For legacy raw-mode runs an identity transform is assumed. If no species map is available, saved `(qm_Z, atom_types)` pairs may recover a contiguous mapping for saved evaluation only; external runs require a saved mapping. Old configurations with ambiguous/missing label semantics are rejected rather than guessed. `targets: null` evaluates the trained loss keys; explicit targets must match the energy level and exist in model outputs and data. New explicitly requested but unsupervised derivatives are exploratory, not guaranteed accurate. Gradients are ∂E/∂R, not negative forces. `mm_espgrad_d` corresponds to `(∂E/∂R)/q`; mask charges with |q| <= 1e-12. Missing MM Cartesian references may be reconstructed from matching ESP gradients times q; existing Cartesian references take priority.
+
+- Component RMSE uses every valid Cartesian component; magnitude RMSE compares norms, not directions. Vector error is ||g_pred-g_ref||; mean angle excludes zero vectors. Pooled and frame-equal component, magnitude and vector-error RMSE are reported separately. The latter matches the default MM trainer reduction. R² is undefined for constant references. Empty masks produce null metrics, not zero error.
+- NPZ prediction arrays retain unflattened atom data, masks and pointers in physical eV-based units independent of display units. CSV/plots use chosen display units. Masked array values should not be used without masks. No per-species or reaction-coordinate binning implemented yet.
+- Symmetry checks compare actual output changes (physical eV-based units) under rigid transformations and atom reorderings. They report numerical residuals, not universal pass/fail thresholds; top-k ties and hard neighbor boundaries can affect comparisons. They are single-configuration checks, not a full MD validation.
+- Benchmark is synchronized full forward including energy-derived gradients, excluding collation, copies of inputs, and host-to-device transfers. It is not production MD speed. Peak allocated CUDA bytes include the resident model and other allocations. The suite stores prediction arrays on CPU; very large test datasets still require substantial host memory. No GPU benchmark was executed during development.
+
+## Artifacts
+
+`run_dir/evaluation/` by default, with `test_metrics.csv`, `test_metrics.json`, `model_stats.json`, `testing_config_used.yml`, optional `per_frame_metrics.csv`, `predictions_test.npz`, per-target CSVs, `symmetry_checks.csv`, `benchmark.json` and `plots/`. Existing trainer artifacts are not overwritten. Existing nonempty directories are rejected unless `overwrite: true` and they are recognized previous evaluation outputs. Overwrite removes known generated files, including stale optional plots, rather than unrelated files. `bridge_meta: true` is a deliberately restricted legacy export: use saved test data, the standard static TorchScript file, `model_source: torchscript`, raw identity-normalized energies. It writes the original four-line format to the evaluation directory, not the training root. This is **not** a validated MD interface; the bridge and deployment still need review.
+
+## Evaluation Studio
+
+Open `web/testing/index.html` directly or serve the repo website with `python -m http.server 8000 --directory web` and visit `/testing/`. This is a completely standalone client-side file, with no server APIs. Upload its directory to a static host or GitHub Pages. If using a separate website repository, copy `index.html` to its root. The application generates YAML and supports JSON save/load and basic configuration validation. Update `src/mlp_qmmm/tester_config_schema.json` and run `python tools/build_web.py` after changing options. The backend remains authoritative.
+
+## Regression checks
+
+`python tests/test_evaluator.py` trains all four models on tiny synthetic datasets using z-score normalization and compares evaluator RMSE with the trainer, checkpoint and static TorchScript evaluation, and external NPZ input. `python tests/test_testing_web.py` requires Playwright and Chromium. Tests cover mechanics, not predictive accuracy or real GPU performance. No CHARMM external evaluation regression, legacy production run, or deployment/MD test is claimed.

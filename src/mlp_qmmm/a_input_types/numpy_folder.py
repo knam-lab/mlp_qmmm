@@ -1,6 +1,3 @@
-# mlp_qmmm/a_input_types/numpy_folder.py
-from __future__ import annotations
-
 """Adapter for frame-wise NumPy (.npz) input.
 
 ## READS
@@ -15,29 +12,14 @@ qm_type: is read or assigned only when flex=True.
 
 ## UNITS: Input -> mlp_qmmm
 
-input_units="ev":
-Energy:      eV            -> eV
-Coordinates: Angstrom      -> Angstrom
-Gradients:   eV/A          -> eV/A
-Charges:     e             -> e
-
-input_units="kcalmol":
-Energy:      kcal/mol      -> eV
-Coordinates: Angstrom      -> Angstrom
-Gradients:   kcal/mol/A    -> eV/A
-Charges:     e             -> e
-
-input_units="hartreeA":
-Energy:      Hartree       -> eV
-Coordinates: Angstrom      -> Angstrom
-Gradients:   Hartree/A     -> eV/A
-Charges:     e             -> e
-
-input_units="hartreeB":
-Energy:      Hartree       -> eV
-Coordinates: Bohr          -> Angstrom
-Gradients:   Hartree/Bohr  -> eV/A
-Charges:     e             -> e
+Independent raw input units (any combination):
+energy_unit:     ev | kcal/mol | hartree
+gradient_unit:  ev/angstrom | ev/bohr | kcal/mol/angstrom | kcal/mol/bohr
+                 | hartree/angstrom | hartree/bohr
+coordinate_unit: angstrom | bohr
+Output: eV, eV/angstrom, angstrom; charges unchanged (e).
+Legacy input_units presets remain supported; explicit units override each
+corresponding preset value. With no settings, inputs are already in engine units.
 
 ## DERIVED
 
@@ -55,11 +37,16 @@ diff | diff_demean | diff_divmean | diff_zscore
 high | high_demean | low | low_demean
 
 flex = False
-max_qm = 500       used only when flex=True
-max_mm = 5000      always used for MM padding
+max_qm = 500       used only when flex=True; None disables QM padding
+max_mm = 5000      None disables MM padding in flex mode
 
-input_units = "ev"
-ev | kcalmol | hartreeA | hartreeB
+input_units = "ev"  # legacy fallback
+energy_unit = None      # override legacy energy unit
+gradient_unit = None    # override legacy derivative unit
+coordinate_unit = None  # override legacy coordinate unit
+
+input_gradient_type = "gradient"
+gradient | force (raw QM/MM, high/low labels; internal output is always gradient)
 
 workers = 1
 mp_chunk = 4
@@ -92,12 +79,16 @@ progress_every = 50
 ## Notes
 
 * path may be a glob, a sequence, or a folder of .npz files.
-* MM always follows the MNDO-style representation and is padded to max_mm.
+* MM uses the MNDO-style representation; max_mm=None disables padding in flex mode.
 * N_mm may vary between frames; N_mm=0 gives zero MM arrays with mm_type=0.
-* flex applies only to QM.
+* flex enables heterogeneous QM sizes; padding is independently configurable.
 * flex=False keeps QM unpadded and requires a consistent QM shape.
-* flex=True pads QM to max_qm and uses qm_type = 1.0 real / 0.0 padded.
+* flex=True returns qm_type and optionally pads QM to max_qm.
+* Input padding must be trailing. Supply N_mm when mm_type masks real sites.
+* N_mm includes physical sites even when zero-charge sites are masked.
+* Energy filtering/statistics are global; consider disabling energy_outlier for mixed compositions.
 """
+from __future__ import annotations
 
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union
 import json
@@ -110,17 +101,18 @@ import numpy as np
 from mlp_qmmm.a_parser import register_adapter
 from mlp_qmmm.a_input_types.utils import (
     DEFAULT_GRAD_OUTLIER_KEYS,
+    ENERGY_REQUIREMENTS,
+    compute_energy_stats,
+    add_training_targets,
     HARTREE_TO_EV,
     KCALMOL_TO_EV,
     BOHR_TO_ANGSTROM,
     PathLikeOrGlob,
     VALID_ENERGY_MODES,
-    add_available_training_targets,
     array_range,
     atomic_write,
     collect_gradient_scores,
     common_input_dir,
-    compute_available_energy_stats,
     expand_input_paths,
     pad1d,
     pad3,
@@ -141,17 +133,6 @@ NUMPY_INPUT_KEYS = (
     "mm_grad_low", "mm_grad_high",
 )
 
-ENERGY_REQUIREMENTS = {
-    "diff": ("E_high", "E_low"),
-    "diff_demean": ("E_high", "E_low"),
-    "diff_divmean": ("E_high", "E_low"),
-    "diff_zscore": ("E_high", "E_low"),
-    "high": ("E_high",),
-    "high_demean": ("E_high",),
-    "low": ("E_low",),
-    "low_demean": ("E_low",),
-}
-
 
 # -----------------------------------------------------------------------------
 # NumPy loading / normalization
@@ -167,13 +148,13 @@ def _expand_numpy_paths(paths: Union[Sequence[PathLikeOrGlob], PathLikeOrGlob],)
 
 def _load_numpy_frame(path: Union[str, os.PathLike]) -> Dict[str, np.ndarray]:
     fp = os.fspath(path)
-    with np.load(fp, allow_pickle=True) as data:
+    with np.load(fp, allow_pickle=False) as data:
         frame = {
             key: np.asarray(data[key])
             for key in NUMPY_INPUT_KEYS
             if key in data.files
         }
-    frame["__file__"] = np.asarray([fp], dtype=object)
+    frame["__file__"] = np.asarray([fp], dtype=str)
     return frame
 
 
@@ -181,7 +162,10 @@ def _scalar_count(value: np.ndarray, key: str) -> int:
     arr = np.asarray(value)
     if arr.size != 1:
         raise ValueError(f"{key} must contain exactly one value; got shape {arr.shape}")
-    return int(arr.reshape(-1)[0])
+    v = float(arr.item())
+    if not np.isfinite(v) or not v.is_integer() or not 0 <= v <= np.iinfo(np.int32).max:
+        raise ValueError(f"{key} must be a nonnegative integer; got {v}")
+    return int(v)
 
 
 def _infer_region_count(frame: Dict[str, np.ndarray],region: str,) -> int:
@@ -195,7 +179,12 @@ def _infer_region_count(frame: Dict[str, np.ndarray],region: str,) -> int:
         arr = np.asarray(frame[type_key])
         if arr.ndim != 1:
             raise ValueError(f"{type_key} must have shape (N,), got {arr.shape}")
-        return int(np.count_nonzero(arr.astype(np.float64) > 0.5))
+        active = arr.astype(np.float64) > 0.5
+        n = int(active.sum())
+        if not np.array_equal(active, np.arange(arr.size) < n):
+            raise ValueError(f"{type_key} is not a contiguous prefix; provide {nkey} "
+                             "(and use trailing padding for QM)")
+        return n
 
     candidates = (("qm_coords", "qm_Z", "qm_idx", "qm_Q","qm_grad_high", "qm_grad_low")
         if region == "qm"
@@ -222,25 +211,61 @@ def _normalize_scalar_energy(frame: Dict[str, np.ndarray],key: str,factor: float
     if arr.size != 1:
         raise ValueError(f"{key} must contain exactly one value per frame; got {arr.shape}")
 
-    frame[key] = np.asarray([float(arr.reshape(-1)[0]) * factor],dtype=np.float32,)
+    frame[key] = np.asarray([float(arr.reshape(-1)[0]) * factor],dtype=np.float64,)
 
 
-def _normalize_frame(frame: Dict[str, np.ndarray],*,input_units: str,) -> Dict[str, np.ndarray]:
-    if input_units not in ("ev", "kcalmol", "hartreeA", "hartreeB"):
-        raise ValueError("input_units must be 'ev', 'kcalmol', 'hartreeA', or 'hartreeB', "f"got {input_units}")
+_ENERGY_FACTORS = {"ev": 1.0, "kcal/mol": KCALMOL_TO_EV, "hartree": HARTREE_TO_EV}
+_COORD_FACTORS = {"angstrom": 1.0, "bohr": BOHR_TO_ANGSTROM}
+_GRAD_FACTORS = {f"{e}/{r}": ef / rf for e, ef in _ENERGY_FACTORS.items()
+                 for r, rf in _COORD_FACTORS.items()}
+_LEGACY_UNITS = {
+    "ev": ("ev", "ev/angstrom", "angstrom"),
+    "kcalmol": ("kcal/mol", "kcal/mol/angstrom", "angstrom"),
+    "hartreeA": ("hartree", "hartree/angstrom", "angstrom"),
+    "hartreeB": ("hartree", "hartree/bohr", "bohr"),
+}
 
-    if input_units == "kcalmol":
-        factor = KCALMOL_TO_EV
-        ffactor = factor
-    elif input_units == "hartreeA":
-        factor = HARTREE_TO_EV
-        ffactor = factor
-    elif input_units == "hartreeB":
-        factor = HARTREE_TO_EV
-        ffactor = factor / BOHR_TO_ANGSTROM
-    else:
-        factor = 1.0
-        ffactor = 1.0
+
+def resolve_input_units(input_units: str = "ev", *,
+                        energy_unit: Optional[str] = None,
+                        gradient_unit: Optional[str] = None,
+                        coordinate_unit: Optional[str] = None,
+                        input_gradient_type: str = "gradient") -> Dict[str, str]:
+    """Resolve each raw unit independently; explicit values override legacy presets."""
+    if input_units not in _LEGACY_UNITS:
+        raise ValueError(f"input_units must be one of {list(_LEGACY_UNITS)}, got {input_units!r}")
+    units = {}
+    for key, explicit, fallback, choices in zip(
+        ("energy_unit", "gradient_unit", "coordinate_unit"),
+        (energy_unit, gradient_unit, coordinate_unit),
+        _LEGACY_UNITS[input_units],
+        (_ENERGY_FACTORS, _GRAD_FACTORS, _COORD_FACTORS),
+    ):
+        value = fallback if explicit is None else explicit
+        if not isinstance(value, str) or value not in choices:
+            raise ValueError(f"{key} must be one of {list(choices)}, got {value!r}")
+        units[key] = value
+    if input_gradient_type not in ("gradient", "force"):
+        raise ValueError("input_gradient_type must be 'gradient' or 'force'")
+    units["input_gradient_type"] = input_gradient_type
+    return units
+
+
+def _unit_factors(units):
+    return (_ENERGY_FACTORS[units["energy_unit"]],
+            _GRAD_FACTORS[units["gradient_unit"]] * (-1.0 if units["input_gradient_type"] == "force" else 1.0),
+            _COORD_FACTORS[units["coordinate_unit"]])
+
+
+def _normalize_frame(frame: Dict[str, np.ndarray], *, input_units: str = "ev",
+                     energy_unit: Optional[str] = None,
+                     gradient_unit: Optional[str] = None,
+                     coordinate_unit: Optional[str] = None,
+                     input_gradient_type: str = "gradient") -> Dict[str, np.ndarray]:
+    units = resolve_input_units(input_units, energy_unit=energy_unit,
+                                gradient_unit=gradient_unit, coordinate_unit=coordinate_unit,
+                                input_gradient_type=input_gradient_type)
+    factor, ffactor, coord_factor = _unit_factors(units)
     out = dict(frame)
 
     _normalize_scalar_energy(out, "E_low", factor)
@@ -252,7 +277,11 @@ def _normalize_frame(frame: Dict[str, np.ndarray],*,input_units: str,) -> Dict[s
 
     for key in ("qm_idx", "qm_Z", "mm_idx"):
         if key in out:
-            out[key] = np.asarray(out[key], dtype=np.int32)
+            arr = np.asarray(out[key], dtype=np.float64)
+            if (not np.all(np.isfinite(arr)) or np.any(arr != np.trunc(arr))
+                    or np.any(arr < np.iinfo(np.int32).min) or np.any(arr > np.iinfo(np.int32).max)):
+                raise ValueError(f"{key} must contain int32-compatible integers")
+            out[key] = arr.astype(np.int32)
 
     for key in ("qm_Q", "qm_type", "mm_Q", "mm_type"):
         if key in out:
@@ -260,7 +289,7 @@ def _normalize_frame(frame: Dict[str, np.ndarray],*,input_units: str,) -> Dict[s
 
     for key in ("qm_coords", "mm_coords"):
         if key in out:
-            out[key] = np.asarray(out[key], dtype=np.float32)
+            out[key] = (np.asarray(out[key], dtype=np.float64) * coord_factor).astype(np.float32)
 
     for key in ("qm_grad_low", "qm_grad_high","mm_grad_low", "mm_grad_high",):
         if key in out:
@@ -269,39 +298,36 @@ def _normalize_frame(frame: Dict[str, np.ndarray],*,input_units: str,) -> Dict[s
     return out
 
 
-def _load_one(args: Tuple[str, str],) -> Tuple[str, Dict[str, np.ndarray]]:
-    fp, input_units = args
-    frame = _normalize_frame(_load_numpy_frame(fp),input_units=input_units,)
+def _load_one(args: Tuple[str, Dict[str, str]],) -> Tuple[str, Dict[str, np.ndarray]]:
+    fp, units = args
+    frame = _normalize_frame(_load_numpy_frame(fp), **units)
     return fp, frame
 
 
-def _load_frames(files: Sequence[str],*,workers: int,mp_chunk: int,input_units: str,verbose: 
+def _load_frames(files: Sequence[str],*,workers: int,mp_chunk: int,units: Dict[str, str],verbose: 
                  bool,progress_every: int,t0: float,) -> List[Dict[str, np.ndarray]]:
     results: Dict[str, Dict[str, np.ndarray]] = {}
 
     if workers <= 1:
         for i, fp in enumerate(files, start=1):
-            _, frame = _load_one((fp, input_units))
+            _, frame = _load_one((fp, units))
             results[fp] = frame
 
             if verbose and (i % progress_every == 0 or i == len(files)):
                 print(f"[parse] loaded {i}/{len(files)} files | "
                     f"elapsed {time.time() - t0:.1f}s")
     else:
-        for start in range(0, len(files), mp_chunk * workers):
-            batch = files[start:start + mp_chunk * workers]
-
-            with ProcessPoolExecutor(max_workers=workers) as ex:
-                futs = [ex.submit(_load_one, (fp, input_units))
-                    for fp in batch]
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            for start in range(0, len(files), mp_chunk * workers):
+                batch = files[start:start + mp_chunk * workers]
+                futs = [ex.submit(_load_one, (fp, units)) for fp in batch]
                 for fut in as_completed(futs):
                     fp, frame = fut.result()
                     results[fp] = frame
-
-            if verbose:
-                done = min(start + len(batch), len(files))
-                print(f"[parse] loaded {done}/{len(files)} files | "
-                    f"elapsed {time.time() - t0:.1f}s")
+                if verbose:
+                    done = min(start + len(batch), len(files))
+                    print(f"[parse] loaded {done}/{len(files)} files | "
+                          f"elapsed {time.time() - t0:.1f}s")
 
     return [results[fp] for fp in files]
 
@@ -398,6 +424,19 @@ def _check_region_arrays(frame: Dict[str, np.ndarray],*,region: str,n_real: int,
             raise ValueError(f"{key} length must be {relation} {n_real}; "
                 f"got {arr.shape[0]}")
 
+    lengths = {key: np.asarray(frame[key]).shape[0]
+               for key in one_d + three_d if key in frame}
+    if len(set(lengths.values())) > 1:
+        raise ValueError(f"{region.upper()} arrays have inconsistent stored lengths: {lengths}")
+    mask_key = f"{region}_type"
+    if mask_key in frame:
+        mask = np.asarray(frame[mask_key])
+        if not np.all(np.isfinite(mask)):
+            raise ValueError(f"{mask_key} contains nonfinite values")
+        active = mask > 0.5
+        if np.any(active[n_real:]) or (region == "qm" and not np.all(active[:n_real])):
+            raise ValueError(f"{mask_key} conflicts with N_{region}; input padding must be trailing")
+
 
 def _pad_1d(frame: Dict[str, np.ndarray],key: str,n_real: int,length: int,dtype,) -> np.ndarray:
     if key not in frame or n_real == 0:
@@ -411,19 +450,23 @@ def _pad_3d(frame: Dict[str, np.ndarray],key: str,n_real: int,length: int,) -> n
     return pad3(np.asarray(frame[key])[:n_real],length,fill=0.0,dtype=np.float32,)
 
 
-def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: int,max_mm: int,qm_grad_keys: Sequence[str],
+def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: Optional[int],max_mm: Optional[int],qm_grad_keys: Sequence[str],
                         mm_grad_keys: Sequence[str],mm_charge_zero_eps: float,esp_eps: float = 1e-12,) -> Dict[str, np.ndarray]:
-    if max_mm < 0:
-        raise ValueError("max_mm must be >= 0")
-    if flex and max_qm <= 0:
-        raise ValueError("flex=True requires max_qm > 0")
+    if max_mm is None and not flex:
+        raise ValueError("max_mm=None requires flex=True")
+    if max_mm is not None and max_mm < 0:
+        raise ValueError("max_mm must be >= 0 or None")
+    if flex and max_qm is not None and max_qm <= 0:
+        raise ValueError("flex=True requires max_qm > 0 or None")
 
     n_qm = _infer_region_count(frame, "qm")
     n_mm = _infer_region_count(frame, "mm")
 
-    if flex and n_qm > max_qm:
+    if n_qm <= 0:
+        raise ValueError("N_qm must be positive")
+    if flex and max_qm is not None and n_qm > max_qm:
         raise ValueError(f"N_qm={n_qm} exceeds max_qm={max_qm}")
-    if n_mm > max_mm:
+    if max_mm is not None and n_mm > max_mm:
         raise ValueError(f"N_mm={n_mm} exceeds max_mm={max_mm}")
 
     for key in ("qm_idx", "qm_Z", "qm_Q", "qm_coords"):
@@ -439,6 +482,9 @@ def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: int,ma
     _check_region_arrays(frame,region="qm",n_real=n_qm,allow_padded=flex,)
     _check_region_arrays(frame,region="mm",n_real=n_mm,allow_padded=True,)
 
+    # Resolve local lengths; the same canonicalization supports padded and ragged frames.
+    max_qm = n_qm if max_qm is None else max_qm
+    max_mm = n_mm if max_mm is None else max_mm
     out: Dict[str, np.ndarray] = {}
 
     for key in ("E_low", "E_high"):
@@ -475,7 +521,7 @@ def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: int,ma
                 raise ValueError(f"{key} must be present in every frame")
             out[key] = np.asarray(frame[key][:n_qm], dtype=np.float32)
 
-    # MM is always normalized to the MNDO-style padded representation.
+    # MM is normalized to the MNDO-style representation, optionally padded.
     out["mm_idx"] = _pad_1d(frame, "mm_idx", n_mm, max_mm, np.int32)
     out["mm_Q"] = _pad_1d(frame, "mm_Q", n_mm, max_mm, np.float32)
     out["mm_coords"] = _pad_3d(frame, "mm_coords", n_mm, max_mm)
@@ -597,9 +643,13 @@ def iter_numpy_frames(
     *,
     energy_mode: str,
     flex: bool = False,
-    max_qm: int = 500,
-    max_mm: int = 5000,
+    max_qm: Optional[int] = 500,
+    max_mm: Optional[int] = 5000,
     input_units: str = "ev",
+    energy_unit: Optional[str] = None,
+    gradient_unit: Optional[str] = None,
+    coordinate_unit: Optional[str] = None,
+    input_gradient_type: str = "gradient",
     workers: int = 1,
     mp_chunk: int = 4,
     compute_deltas: bool = True,
@@ -621,17 +671,34 @@ def iter_numpy_frames(
     verbose: bool = False,
     progress_every: int = 50,
 ) -> Iterator[Dict[str, np.ndarray]]:
+    units = resolve_input_units(input_units, energy_unit=energy_unit,
+                                gradient_unit=gradient_unit, coordinate_unit=coordinate_unit,
+                                input_gradient_type=input_gradient_type)
+    factor, ffactor, coord_factor = _unit_factors(units)
+    if workers < 1 or mp_chunk < 1 or progress_every < 1:
+        raise ValueError("workers, mp_chunk and progress_every must be positive")
+    if max_mm is None and not flex:
+        raise ValueError("max_mm=None requires flex=True")
+    if max_mm is not None and max_mm < 0:
+        raise ValueError("max_mm must be >= 0 or None")
+    if flex and max_qm is not None and max_qm <= 0:
+        raise ValueError("max_qm must be positive or None")
+    if energy_mode not in VALID_ENERGY_MODES:
+        raise ValueError(f"Unknown energy_mode={energy_mode!r}")
     t0 = time.time()
 
     files = _expand_numpy_paths(paths)
     if verbose:
         print(f"[parse] discovered {len(files)} NumPy frame(s)")
+        print(f"[parse] energy: {units['energy_unit']} -> eV (x {factor:.12g})")
+        print(f"[parse] derivatives: {units['gradient_unit']} ({input_gradient_type}) -> eV/angstrom (gradient; x {ffactor:.12g})")
+        print(f"[parse] coordinates: {units['coordinate_unit']} -> angstrom (x {coord_factor:.12g})")
 
     raw_frames = _load_frames(
         files,
         workers=workers,
         mp_chunk=mp_chunk,
-        input_units=input_units,
+        units=units,
         verbose=verbose,
         progress_every=progress_every,
         t0=t0,
@@ -652,6 +719,7 @@ def iter_numpy_frames(
         )
         for frame in raw_frames
     ]
+    del raw_frames
 
     if not flex:
         _validate_qm_consistency(all_frames)
@@ -701,8 +769,8 @@ def iter_numpy_frames(
             print("[parse] outlier filter(s) would drop all frames -> "
                 "disabled for this dataset.")
 
-    stats = compute_available_energy_stats(kept_frames)
-    add_available_training_targets(
+    stats = compute_energy_stats(kept_frames)
+    add_training_targets(
         kept_frames,
         energy_mode=energy_mode,
         stats=stats,
@@ -732,9 +800,13 @@ def iter_numpy_frames(
             "settings": {
                 "energy_mode": energy_mode,
                 "flex": bool(flex),
-                "max_qm": int(max_qm) if flex else None,
-                "max_mm": int(max_mm),
+                "max_qm": int(max_qm) if flex and max_qm is not None else None,
+                "max_mm": int(max_mm) if max_mm is not None else None,
                 "input_units": input_units,
+                **units,
+                "output_units": {"energy": "eV", "gradient": "eV/angstrom", "coordinates": "angstrom", "charge": "e", "mm_espgrad": "eV/(e*angstrom)"},
+                "conversion_factors": {"energy": factor, "gradient_signed": ffactor, "coordinates": coord_factor},
+                "output_gradient_type": "gradient",
                 "energy_outlier": bool(energy_outlier),
                 "energy_outlier_fence_k": float(
                     energy_outlier_fence_k
@@ -775,6 +847,11 @@ def iter_numpy_frames(
             f"energy_mode = {energy_mode}",
             f"flex = {flex}",
             f"input_units = {input_units}",
+            f"energy_unit = {units['energy_unit']} -> eV (x {factor:.12g})",
+            f"gradient_unit = {units['gradient_unit']} -> eV/angstrom (signed x {ffactor:.12g})",
+            f"coordinate_unit = {units['coordinate_unit']} -> angstrom (x {coord_factor:.12g})",
+            f"input_gradient_type = {input_gradient_type}",
+            "output_gradient_type = gradient",
             (
                 f"max_qm = {max_qm}, max_mm = {max_mm}"
                 if flex
@@ -812,9 +889,13 @@ def _adapter_universal(
     *,
     energy_mode: str,
     flex: bool = False,
-    max_qm: int = 500,
-    max_mm: int = 5000,
+    max_qm: Optional[int] = 500,
+    max_mm: Optional[int] = 5000,
     input_units: str = "ev",
+    energy_unit: Optional[str] = None,
+    gradient_unit: Optional[str] = None,
+    coordinate_unit: Optional[str] = None,
+    input_gradient_type: str = "gradient",
     workers: int = 1,
     mp_chunk: int = 4,
     compute_deltas: bool = True,
@@ -851,6 +932,10 @@ def _adapter_universal(
             max_qm=max_qm,
             max_mm=max_mm,
             input_units=input_units,
+            energy_unit=energy_unit,
+            gradient_unit=gradient_unit,
+            coordinate_unit=coordinate_unit,
+            input_gradient_type=input_gradient_type,
             workers=workers,
             mp_chunk=mp_chunk,
             compute_deltas=compute_deltas,
@@ -876,3 +961,38 @@ def _adapter_universal(
 
 
 register_adapter("numpy", _adapter_universal)
+register_adapter("numpy_folder", _adapter_universal)
+
+
+def iter_canonical_numpy_frames(files, *, chunk_frames=128, **kwargs):
+    """Multisystem reader: bounded, ordered raw loading and canonical conversion.
+
+    A single parser process pool is reused across chunks. No energy statistics,
+    outlier decisions, padding across frames, or source exports occur here.
+    Optional unrequested labels may vary across frames; required supervision
+    is checked by the shared data layer. Legacy iter_numpy_frames is unchanged.
+    """
+    import inspect
+    from contextlib import nullcontext
+    from mlp_qmmm.a_input_types.utils import _DELTA_FIELDS, _difference
+    unknown=set(kwargs)-set(inspect.signature(iter_numpy_frames).parameters)
+    if unknown: raise ValueError(f'Unknown NumPy adapter options: {sorted(unknown)}')
+    mode=kwargs['energy_mode']; flex=kwargs.get('flex',False)
+    max_qm=kwargs.get('max_qm',500); max_mm=kwargs.get('max_mm',5000)
+    workers=int(kwargs.get('workers',1)); mp_chunk=int(kwargs.get('mp_chunk',4)); chunk_frames=int(chunk_frames)
+    if min(workers,mp_chunk,chunk_frames)<1: raise ValueError('Parser workers and chunk sizes must be positive')
+    units=resolve_input_units(kwargs.get('input_units','ev'),**{k:kwargs[k] for k in ('energy_unit','gradient_unit','coordinate_unit','input_gradient_type') if k in kwargs})
+    pool=ProcessPoolExecutor(max_workers=workers) if workers>1 else nullcontext(None)
+    with pool as ex:
+        for start in range(0,len(files),chunk_frames):
+            tasks=((fp,units) for fp in files[start:start+chunk_frames])
+            loaded=ex.map(_load_one,tasks,chunksize=mp_chunk) if ex is not None else map(_load_one,tasks)
+            for fp,raw in loaded:
+                _validate_energy_schema([raw],mode)
+                qm_keys=[k for k in ('qm_grad_high','qm_grad_low') if k in raw]
+                mm_keys=[k for k in ('mm_grad_high','mm_grad_low') if k in raw]
+                f=_canonicalize_frame(raw,flex=flex,max_qm=max_qm,max_mm=max_mm,qm_grad_keys=qm_keys,mm_grad_keys=mm_keys,mm_charge_zero_eps=kwargs.get('mm_charge_zero_eps',0.0))
+                for key,(hi,lo) in _DELTA_FIELDS.items():
+                    if hi in f and lo in f: f[key]=_difference(f[hi],f[lo],key=key).astype(np.float32)
+                yield f
+            if kwargs.get('verbose',False): print(f'[parse] canonicalized {min(start+chunk_frames,len(files))}/{len(files)}',flush=True)

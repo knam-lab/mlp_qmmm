@@ -1,0 +1,56 @@
+# Suggested starting point for a NEW model, not an accuracy-validated preset.
+# The trainer must set n_types from one global species mapping.
+model:
+  n_types: 6
+  validate_inputs: true
+  descriptor:
+    Cs: 64
+    Cv: 16
+    n_layers: 3
+    rc: 6.0
+    kmax: 0
+    n_rbf: 24
+    radial_basis: gaussian
+    rbf_gamma: null
+    msg_hidden: [128, 128]
+    upd_hidden: [128, 128]
+    act: tanh
+    factorized_messages: true
+    shared_message_mlp: true
+    smooth_message_cutoff: true
+  esp:
+    use_phi: true
+    use_E: true
+    inject_E_into_v: true
+    add_E_norm_to_s: true
+    Cs_phi: 16
+    phi_hidden: [32, 32]
+    E_gate_hidden: [32, 32]
+  local_mm:
+    enabled: true
+    mode: radial
+    rc: 4.5
+    n_rbf: 16
+    radial_basis: gaussian
+    rbf_gamma: null
+    charge_channels: signed # or split (positive and negative magnitudes separately)
+    hidden: [64]
+    use_scalar: true
+    use_vector: true
+  field_gradient:
+    enabled: false # ablate separately; needs additional Coulomb contractions
+    hidden: [32]
+    use_vector: true
+    scale: 1.0
+    electric_scale: 1.0
+    min_distance: 0.0001
+  fitting_net:
+    neuron: [128, 128, 128]
+    extra_invariants:
+      use_v_norm: true
+      use_v_sum_norm: false
+      use_v2: false
+    extra_esp_features:
+      add_phi_feat: false
+      add_E_norm: false
+      add_vsum_dot_Ehat: false

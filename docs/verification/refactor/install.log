@@ -1,0 +1,18 @@
+WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+Obtaining file:///mnt/data/mlp-qmmm-clean
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: mlp-qmmm
+  Building editable for mlp-qmmm (pyproject.toml): started
+  Building editable for mlp-qmmm (pyproject.toml): finished with status 'done'
+  Created wheel for mlp-qmmm: filename=mlp_qmmm-0.2.0-0.editable-py3-none-any.whl size=1670 sha256=81f522ba9fb6527143d908da5338c211e976ab124aa8e0daaa337157bcae8ec5
+  Stored in directory: /tmp/pip-ephem-wheel-cache-dpakntys/wheels/b8/1f/41/705d66d4409b5f6a24236de585894fb88bfa3419517c70f5b7
+Successfully built mlp-qmmm
+Installing collected packages: mlp-qmmm
+  Attempting uninstall: mlp-qmmm
+    Found existing installation: mlp-qmmm 0.1.0
+    Uninstalling mlp-qmmm-0.1.0:
+      Successfully uninstalled mlp-qmmm-0.1.0
+Successfully installed mlp-qmmm-0.2.0
