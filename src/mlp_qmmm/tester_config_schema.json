@@ -1,0 +1,409 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MLP-QMMM model testing configuration",
+  "type": "object",
+  "properties": {
+    "run_dir": {
+      "type": "string",
+      "minLength": 1,
+      "default": ""
+    },
+    "output_dir": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "device": {
+      "type": "string",
+      "minLength": 1,
+      "default": "auto"
+    },
+    "batch_size": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 16
+    },
+    "model_source": {
+      "enum": [
+        "auto",
+        "state_dict",
+        "checkpoint",
+        "torchscript"
+      ],
+      "default": "auto"
+    },
+    "model_file": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "allow_custom_model": {
+      "type": "boolean",
+      "default": false
+    },
+    "dataset": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "saved",
+            "external"
+          ],
+          "default": "saved"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "default": null
+        },
+        "adapter": {
+          "enum": [
+            "numpy_folder",
+            "numpy",
+            "charmmmndo97mts"
+          ],
+          "default": "numpy_folder"
+        },
+        "input_units": {
+          "enum": [
+            "ev",
+            "kcalmol",
+            "hartreeA",
+            "hartreeB"
+          ],
+          "default": "ev"
+        },
+        "adapter_kwargs": {
+          "type": "object",
+          "default": {}
+        },
+        "system_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "formal_charge": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "multiplicity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": null
+        },
+        "datasets": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  }
+                ]
+              },
+              "adapter": {
+                "enum": [
+                  "numpy",
+                  "numpy_folder"
+                ]
+              },
+              "adapter_kwargs": {
+                "type": "object"
+              },
+              "weight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "formal_charge": {
+                "type": "integer"
+              },
+              "multiplicity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "trajectory_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "trajectory_regex": {
+                "type": "string",
+                "minLength": 1
+              },
+              "window_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "window_regex": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frame_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frame_regex": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "input"
+            ]
+          },
+          "minItems": 1,
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "targets": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_]+$"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": null
+    },
+    "units": {
+      "enum": [
+        "ev",
+        "kcal"
+      ],
+      "default": "kcal"
+    },
+    "vector_mode": {
+      "enum": [
+        "both",
+        "component",
+        "magnitude"
+      ],
+      "default": "both"
+    },
+    "center": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": null
+    },
+    "normalization": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "default": null,
+      "properties": {
+        "mode": {
+          "enum": [
+            "diff",
+            "diff_demean",
+            "diff_divmean",
+            "diff_zscore",
+            "high",
+            "high_demean",
+            "low",
+            "low_demean"
+          ]
+        },
+        "reference_eV": {
+          "type": "number"
+        },
+        "scale_eV": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "mode",
+        "reference_eV",
+        "scale_eV"
+      ],
+      "additionalProperties": false
+    },
+    "derive_mm_grad": {
+      "type": "boolean",
+      "default": true
+    },
+    "max_frames": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "default": null
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 42
+    },
+    "overwrite": {
+      "type": "boolean",
+      "default": false
+    },
+    "plots": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "parity": {
+          "type": "boolean",
+          "default": true
+        },
+        "density": {
+          "type": "boolean",
+          "default": true
+        },
+        "residual": {
+          "type": "boolean",
+          "default": true
+        },
+        "learning_curves": {
+          "type": "boolean",
+          "default": true
+        },
+        "max_points": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50000
+        },
+        "dpi": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 160
+        }
+      },
+      "additionalProperties": false
+    },
+    "export": {
+      "type": "object",
+      "properties": {
+        "predictions": {
+          "type": "boolean",
+          "default": true
+        },
+        "csv": {
+          "type": "boolean",
+          "default": false
+        },
+        "per_frame": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "symmetry": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3
+        },
+        "translation": {
+          "type": "boolean",
+          "default": true
+        },
+        "rotation": {
+          "type": "boolean",
+          "default": true
+        },
+        "reflection": {
+          "type": "boolean",
+          "default": true
+        },
+        "permutation": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "benchmark": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "warmup": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 3
+        },
+        "repeats": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10
+        }
+      },
+      "additionalProperties": false
+    },
+    "bridge_meta": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "run_dir"
+  ]
+}

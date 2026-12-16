@@ -1,0 +1,6 @@
+legacy-compatible defaults FP64 {'energy': 2.220446049250313e-16, 'qm_grad': 2.7755575615628914e-16, 'mm_grad': 4.440892098500626e-16, 'mm_esp': 4.440892098500626e-16, 'mm_espgrad_d': 8.881784197001252e-16, 'parameter_grad': 1.1368683772161603e-13}
+legacy-compatible defaults FP32 {'energy': 2.384185791015625e-07, 'qm_grad': 2.2351741790771484e-08, 'mm_grad': 1.30385160446167e-08, 'mm_esp': 1.1920928955078125e-07, 'mm_espgrad_d': 1.1920928955078125e-07, 'parameter_grad': 1.9073486328125e-06}
+all architecture combinations and static TorchScript passed
+enriched shared smooth FP32 {'energy': 1.1920928955078125e-07, 'qm_grad': 7.450580596923828e-09, 'mm_grad': 7.450580596923828e-09, 'mm_esp': 5.960464477539063e-08, 'mm_espgrad_d': 9.685754776000977e-08, 'parameter_grad': 1.9073486328125e-06}
+symmetry, finite differences, empty environment, smooth cutoff passed
+full default widths FP64 {'energy': 2.220446049250313e-16, 'qm_grad': 4.996003610813204e-16, 'mm_grad': 8.881784197001252e-16, 'mm_esp': 6.661338147750939e-16, 'mm_espgrad_d': 1.1102230246251565e-15, 'parameter_grad': 5.684341886080802e-14}

@@ -1,4 +1,10 @@
 # mlp_qmmm/b_nn_types/dp_qmmm_implicit.py
+"""Dense DeepPot-MM for batches with identical QM species and ordering.
+
+All ordered QM pairs are included. No cutoff or QM padding is used.
+The model accepts different QM layouts in separate forward calls.
+Gradients are energy derivatives, not negative forces.
+"""
 from __future__ import annotations
 from typing import Sequence, Tuple, Dict, Optional
 import math
@@ -93,11 +99,10 @@ def _local_environment(coords: Tensor) -> Tuple[Tensor, Tensor]:
     """
     nb, nc, _ = coords.size()
     rij = coords[:, :, None] - coords[:, None]        # (B,N,N,3)
-    dij = torch.linalg.norm(rij, dim=3)               # (B,N,N)
-
     mask = ~torch.eye(nc, dtype=torch.bool, device=coords.device)
     rij = torch.masked_select(rij, mask.unsqueeze(0).unsqueeze(-1)).view(nb, nc, nc - 1, 3)
-    dij = torch.masked_select(dij, mask.unsqueeze(0)).view(nb, nc, nc - 1)
+    # Exclude self pairs BEFORE the norm: norm at zero has undefined second derivative.
+    dij = torch.linalg.norm(rij, dim=-1)
 
     dij_inv = 1.0 / dij  # caller ensures coords not collapsed
 
@@ -115,12 +120,14 @@ def _esp_efield_masked(
     B, Nq, _ = atom_coords.shape
     Nm = charge_coords.shape[1]
     rij = atom_coords[:, :, None] - charge_coords[:, None]   # (B,Nq,Nm,3)
-    dij = torch.linalg.norm(rij, dim=3)                      # (B,Nq,Nm)
-
     pair_mask = real_mask_bool[:, None, :].expand(B, Nq, Nm)
-
+    # Remove masked displacements before inverse distances, including coincident pads.
+    rij = torch.where(pair_mask.unsqueeze(-1), rij, torch.zeros_like(rij))
     eps = 1e-12
-    d_safe = dij.clamp_min(eps)
+    # Equivalent to norm(rij).clamp_min(eps), but sqrt never sees zero.
+    d2 = (rij * rij).sum(dim=-1)
+    d_safe = torch.where(pair_mask, d2, torch.ones_like(d2)).clamp_min(eps * eps).sqrt()
+    dij = d_safe
     inv_d_all = 1.0 / d_safe
     inv_d3_all = inv_d_all * inv_d_all * inv_d_all
 
@@ -134,6 +141,15 @@ def _esp_efield_masked(
     return esp, efield
 
 
+# ---------- configuration / input validation ----------
+
+def _check_descriptor_config(n_types: int, neuron: Sequence[int], axis_neuron: int) -> None:
+    if n_types <= 0 or not neuron or any(n <= 0 for n in neuron):
+        raise ValueError("Invalid descriptor dimensions")
+    if not 1 <= axis_neuron <= neuron[-1]:
+        raise ValueError("axis_neuron must be between 1 and the final embedding width")
+
+
 # ---------- descriptors ----------
 
 class Feature(nn.Module):
@@ -143,6 +159,7 @@ class Feature(nn.Module):
         self.neuron = list(neuron)
         self.axis_neuron = int(axis_neuron)
 
+        _check_descriptor_config(self.n_types, self.neuron, self.axis_neuron)
         layers = [Dense(self.n_types * self.n_types, 1, self.neuron[0], activation=True)]
         for i in range(len(self.neuron) - 1):
             layers.append(Dense(self.n_types * self.n_types, self.neuron[i], self.neuron[i + 1], activation=True, residual=True))
@@ -159,12 +176,12 @@ class Feature(nn.Module):
         pair_idx = (at0 * self.n_types).unsqueeze(-1) + neighbor_types
         channels = pair_idx.reshape(-1).long()                         # (L=N*(N-1),)
 
-        x = loc_env_r.view(nb, -1, 1)
+        x = loc_env_r.reshape(nb, nc * (nc - 1), 1)
         out, _ = self.local_embedding((x, channels))
-        out = out.view(nb, nc, nc - 1, -1)
+        out = out.reshape(nb, nc, nc - 1, self.neuron[-1])
 
         out = torch.transpose(out, 2, 3) @ (loc_env_a @ (torch.transpose(loc_env_a, 2, 3) @ out[..., :self.axis_neuron]))
-        out = out.view(nb, nc, -1)
+        out = out.reshape(nb, nc, self.neuron[-1] * self.axis_neuron)
         return out
 
     @property
@@ -179,6 +196,7 @@ class ElectrostaticPotential(nn.Module):
         self.neuron = list(neuron)
         self.axis_neuron = int(axis_neuron)
 
+        _check_descriptor_config(self.n_types, self.neuron, self.axis_neuron)
         esp_layers = [Dense(self.n_types, 1, self.neuron[0], bias=True, activation=True)]
         for i in range(len(self.neuron) - 1):
             esp_layers.append(Dense(self.n_types, self.neuron[i], self.neuron[i + 1], bias=True, activation=True, residual=True))
@@ -206,7 +224,7 @@ class ElectrostaticPotential(nn.Module):
         esp_out, _ = self.esp_embedding((esp_scalar.unsqueeze(-1), at0))    # (B,N,F0)
 
         # project efield onto local axes
-        proj = torch.bmm(loc_env_a.view(-1, nc - 1, 3), efield.view(-1, 3, 1)).view(nb, nc, nc - 1)
+        proj = torch.bmm(loc_env_a.reshape(nb * nc, nc - 1, 3), efield.reshape(nb * nc, 3, 1)).reshape(nb, nc, nc - 1)
 
         neighbor_types = at0.repeat(nc).view(nc, nc)
         mask = ~torch.eye(nc, dtype=torch.bool, device=atom_coords.device)
@@ -214,11 +232,11 @@ class ElectrostaticPotential(nn.Module):
         pair_idx = (at0 * self.n_types).unsqueeze(-1) + neighbor_types
         channels = pair_idx.reshape(-1).long()
 
-        x = proj.view(nb, -1, 1)
+        x = proj.reshape(nb, nc * (nc - 1), 1)
         out, _ = self.efield_embedding((x, channels))
-        out = out.view(nb, nc, nc - 1, -1)
+        out = out.reshape(nb, nc, nc - 1, self.neuron[-1])
         out = torch.transpose(out, 2, 3) @ out[..., :self.axis_neuron]
-        out = out.view(nb, nc, -1) * 2.0
+        out = out.reshape(nb, nc, self.neuron[-1] * self.axis_neuron) * 2.0
 
         return torch.cat((esp_out, out), dim=2)
 
@@ -233,6 +251,8 @@ class Fitting(nn.Module):
         self.n_types = int(n_types)
         self.neuron = list(neuron)
 
+        if self.n_types <= 0 or not self.neuron or any(n <= 0 for n in self.neuron):
+            raise ValueError("Invalid fitting network dimensions")
         layers = [Dense(self.n_types, in_features, self.neuron[0], activation=True)]
         for i in range(len(self.neuron) - 1):
             layers.append(Dense(self.n_types, self.neuron[i], self.neuron[i + 1], activation=True, residual=True))
@@ -275,6 +295,7 @@ class DeepPotMM(nn.Module):
     def __init__(self, cfg: dict):
         super().__init__()
         m = cfg.get("model", {})
+        self.validate_inputs = bool(m.get("validate_inputs", True))
         dcfg = m.get("descriptor", {})
         ecfg = m.get("esp", {})
         fcfg = m.get("fitting_net", {})
@@ -295,6 +316,31 @@ class DeepPotMM(nn.Module):
             neuron=tuple(fcfg.get("neuron", [240, 240, 240])),
         )
 
+    def _validate_inputs(self, qm_coords: Tensor, atom_types: Tensor,
+                         mm_coords: Tensor, mm_Q: Tensor, mm_type: Tensor) -> None:
+        if qm_coords.ndim != 3 or qm_coords.shape[-1] != 3:
+            raise ValueError("qm_coords must have shape (B, Nq, 3)")
+        B, Nq, _ = qm_coords.shape
+        if B < 1 or Nq < 1:
+            raise ValueError("At least one QM atom per configuration is required")
+        if atom_types.shape != (Nq,) and atom_types.shape != (B, Nq):
+            raise ValueError("atom_types must have shape (Nq,) or (B,Nq)")
+        if atom_types.dtype not in (torch.int32, torch.int64):
+            raise TypeError("atom_types must contain integer type indices")
+        if mm_coords.ndim != 3 or mm_coords.shape[0] != B or mm_coords.shape[-1] != 3:
+            raise ValueError("mm_coords must have shape (B,Nm,3)")
+        if mm_Q.shape != mm_coords.shape[:2] or mm_type.shape != mm_Q.shape:
+            raise ValueError("mm_Q and mm_type must have shape (B,Nm)")
+        if any(t.device != qm_coords.device for t in (atom_types, mm_coords, mm_Q, mm_type)):
+            raise ValueError("All inputs must be on the same device")
+        if not qm_coords.is_floating_point() or mm_coords.dtype != qm_coords.dtype or mm_Q.dtype != qm_coords.dtype:
+            raise TypeError("Coordinates and MM charges must have the same floating dtype")
+        n_types = min(self.descriptor.n_types, self.esp.n_types, self.fitting_net.n_types)
+        if bool(((atom_types < 0) | (atom_types >= n_types)).any()):
+            raise ValueError("atom_types outside configured type index range")
+        if atom_types.ndim == 2 and not torch.equal(atom_types, atom_types[0].expand_as(atom_types)):
+            raise ValueError("Static DeepPotMM requires identical QM species/order in each batch; use DeepPotMMFlex or bucket by QM layout")
+
     def forward(
         self,
         qm_coords: Tensor,
@@ -304,6 +350,8 @@ class DeepPotMM(nn.Module):
         mm_type: Tensor
     ) -> Dict[str, Tensor]:
 
+        if self.validate_inputs:
+            self._validate_inputs(qm_coords, atom_types, mm_coords, mm_Q, mm_type)
         # require grads on inputs (for autograd-based heads)
         qm_coords = qm_coords.requires_grad_(True)
         mm_coords = mm_coords.requires_grad_(True)
@@ -312,7 +360,7 @@ class DeepPotMM(nn.Module):
         # mask pads
         real_mask_bool = (mm_type > 0)
         mm_mask = real_mask_bool.to(mm_Q.dtype)
-        q_eff   = mm_Q * mm_mask
+        q_eff   = torch.where(real_mask_bool, mm_Q, torch.zeros_like(mm_Q))
 
         # descriptors -> atomic energies -> total energy
         desc  = self.descriptor(qm_coords, atom_types)
@@ -362,7 +410,7 @@ class DeepPotMM(nn.Module):
             "qm_grad_low": g_qm,
             "qm_dgrad": g_qm,
 
-            # MM cartesian forces (∂E/∂R)
+            # MM Cartesian energy gradients (∂E/∂R)
             "mm_grad": g_R_masked,
             "mm_grad_high": g_R_masked,
             "mm_grad_low": g_R_masked,
@@ -374,17 +422,3 @@ class DeepPotMM(nn.Module):
             "mm_espgrad_high": mm_esp_grad,    # aliases for convenience
             "mm_espgrad_low": mm_esp_grad,
         }
-
-
-# NOTE: This model assumes every batch has the same QM composition/order.
-# If you want a hard check, replace occurrences of:
-#   at0 = atom_types[0] if atom_types.dim() == 2 else atom_types
-# with the guard below and call it to enforce homogeneity:
-#
-# def _assert_batch_atom_types_constant(atom_types: Tensor) -> Tensor:
-#     if atom_types.dim() == 1:
-#         return atom_types
-#     ref = atom_types[0]
-#     if not torch.all(atom_types.eq(ref)):
-#         raise ValueError("Batch contains mixed atom_types layouts; bucket by composition/order.")
-#     return ref

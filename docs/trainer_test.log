@@ -1,0 +1,11 @@
+Mask counts, empty packed region, pooled RMSE PASS
+Normalized energy and physical derivative/RMSE scaling PASS
+dpmm two epochs, plateau , normalization, rotated eval, checkpoint and export PASS
+egnn two epochs, mixed , normalization, rotated eval, checkpoint and export PASS
+dpmm_flex two epochs, exponential , normalization, rotated eval, checkpoint and export PASS
+egnn_flex two epochs, onecycle , normalization, rotated eval, checkpoint and export PASS
+high_demean generic labels, no-test split and goal stop PASS
+low_demean generic labels, no-test split and goal stop PASS
+dpmm CHARMM adapter integration PASS
+dpmm_flex CHARMM adapter integration PASS
+ALL TESTS PASSED

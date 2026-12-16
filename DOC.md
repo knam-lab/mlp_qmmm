@@ -32,13 +32,7 @@ Implements descriptor + electrostatic feature networks (`DeepPotMM`), flexible Y
 ## Installation
 
 **Note**
-The mlp_qmmm is already setup on node21, node22 and node31. Follow the instructions below only if you want to use that environment.
-```bash
-source /usr/local/miniforge3/activate_conda_env.sh
-conda activate mlpqmmmv01env
-```
-
-**Otherwise, to install from scratch, follow these steps:**
+**Install from scratch, follow these steps:**
 ```bash
 # Miniconda (Linux x86_64)
 wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
@@ -59,7 +53,7 @@ cd <package_base_dir>
 pip install -e .
 ```
 
-Two CLIs become available:
+Two CLIs become availabl in the conda environment:
 
 - `qmmm-train` → trains a model from a YAML
 - `qmmm-test` → evaluates a trained run folder (wrapper of `c_testing.py`)
@@ -77,10 +71,10 @@ Your parser accepts **sequential per‑frame blocks** either in a **single file*
 ```
 !E:    <E_high>    <E_low>
 !QM region: <N_qm>
-<idx> <Z> <Q>  <x> <y> <z> <gx_high> <gy_high> <gz_high> <gx_low> <gy_low> <gz_low>
+<idx> <Z> <qm_Q>  <x> <y> <z> <gx_high> <gy_high> <gz_high> <gx_low> <gy_low> <gz_low>
 ...
 !MM region: <N_mm>
-<idx> 1 <Q> <x> <y> <z> <gx_high> <gy_high> <gz_high> <gx_low> <gy_low> <gz_low>
+<idx> 1 <mm_Q> <x> <y> <z> <gx_high> <gy_high> <gz_high> <gx_low> <gy_low> <gz_low>
 ...
 !End
 ```
@@ -89,7 +83,7 @@ Your parser accepts **sequential per‑frame blocks** either in a **single file*
 
 - `idx` — integer index within the frame.  
 - `Z` — atomic number (QM only). For **MM lines** the second column is **`1`** meaning “real MM site”; padded rows (added during parsing to reach `max_mm`) use **type `0`** and are masked out by `mm_type`.
-- `Q` — partial charge.  
+- `Q` — partial forcefield charge.  
 - Coordinates are in Å. Gradients/forces are ∂E/∂R.  
 - The parser emits predictor tensors and masks:
   - `qm_coords (B, N_qm, 3)`, `qm_Z (B, N_qm)`, `atom_types (B, N_qm)`

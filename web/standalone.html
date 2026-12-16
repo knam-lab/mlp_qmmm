@@ -1,0 +1,1619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Client-side configuration builder for MLP-QMMM static and flexible trainers.">
+<title>MLP-QMMM | Configuration Studio</title>
+<style>
+:root{color-scheme:light;--ink:#172f3a;--sub:#526b75;--line:#dce6e8;--accent:#086b67;--bg:#f4f8f8;--white:#fff;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}.top{display:flex;justify-content:space-between;align-items:center;background:#102e36;color:white;padding:16px max(24px,calc((100vw - 1400px)/2));border-bottom:3px solid #25a69b}.brand{display:flex;gap:12px;align-items:center}.brand strong{display:block;font-size:18px;letter-spacing:.04em}.brand small{display:block;color:#b9d6d7;font-size:12px}.mark{width:40px;height:40px}.mark svg{stroke:#90e3d4;fill:#90e3d4;stroke-width:1.5}.mark path{fill:none}.privacy{color:#b9d6d7;font-size:10px;letter-spacing:.14em}main{max-width:1448px;margin:auto;padding:34px 24px 50px}.intro{max-width:800px;margin-bottom:28px}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:.15em;font-weight:750;margin:0 0 8px}.intro h1{font-size:clamp(24px,3vw,38px);line-height:1.18;letter-spacing:-.035em;margin:0 0 12px}.intro>p:last-child{font-size:15px;color:var(--sub);margin:0}.workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start}.editor{display:grid;gap:18px}.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0;box-shadow:0 2px 8px #14363807}.section-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}.section-head>span{background:#e6f3f0;color:var(--accent);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:750}.section-head h2,.preview h2{font-size:19px;letter-spacing:-.02em;margin:0}.section-head p{color:var(--sub);margin:2px 0 0;font-size:12px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px}.field{display:flex;flex-direction:column;gap:4px;min-width:0}.field.wide{grid-column:1/-1}.field label,.checkbox-label{font-size:12px;font-weight:650;overflow-wrap:anywhere}.field small{color:var(--sub);font-size:11px;line-height:1.3}input:not([type=checkbox]),select,textarea{width:100%;border:1px solid #bdcfd2;border-radius:6px;background:white;padding:9px;color:var(--ink);font:inherit;min-width:0}textarea{resize:vertical;min-height:65px}input:focus,select:focus,textarea:focus,button:focus-visible,summary:focus-visible{outline:2px solid #21998d;outline-offset:2px}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}.checkbox-label{display:flex;align-items:center;gap:7px;min-height:36px}details{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}details summary{cursor:pointer;font-weight:650;color:var(--ink);font-size:13px;margin-bottom:12px}details details{margin-left:9px}details[open]>summary{color:var(--accent)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}button,.file-label{font:inherit;font-weight:650;cursor:pointer;border-radius:7px;padding:9px 13px;border:1px solid transparent;line-height:1.3}.primary{color:white;background:var(--accent);flex:1}.secondary{background:white;color:var(--ink);border-color:#bdcfd2}.secondary:hover{background:#eef6f5}.primary:hover{background:#055650}button:disabled{opacity:.45;cursor:not-allowed}.text-button{background:transparent;color:var(--accent);border:0;font-size:11px;padding:6px 0}.file-label input{display:none}.preview{position:sticky;top:16px}.preview-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.status{border-radius:6px;background:#e6f3f0;color:#07645a;padding:5px 8px;font-size:11px;font-weight:650;white-space:nowrap}.status.bad{background:#fbe7e4;color:#a12b25}pre{background:#122c34;color:#d5eee9;padding:16px;border-radius:8px;overflow:auto;max-height:52vh;min-height:240px;font-size:12px;line-height:1.6;white-space:pre;margin:14px 0 0;tab-size:2}.command{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.command small{font-size:10px;letter-spacing:.08em;color:var(--sub);font-weight:700}.command code{background:#edf4f3;padding:8px;border-radius:5px;overflow-wrap:anywhere;font-size:12px}.footnote{color:var(--sub);font-size:11px;margin-bottom:0}.warning,.error{font-size:12px;padding:8px 10px;border-radius:6px;margin-top:8px;overflow-wrap:anywhere}.warning{color:#775316;background:#fff4d8}.error{color:#9b2522;background:#fce9e6}.loss-row{display:grid;grid-template-columns:minmax(135px,1.6fr) minmax(80px,1fr) minmax(60px,.65fr) minmax(60px,.65fr);align-items:end;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}.loss-row .checkbox-label{overflow-wrap:anywhere;align-self:center}.muted{font-size:12px;color:var(--sub);margin:8px 0 0}.file-label{display:inline-block}footer{text-align:center;border-top:1px solid var(--line);padding:20px;color:var(--sub);font-size:11px}a{color:var(--accent)}@media(max-width:900px){.workspace{grid-template-columns:1fr}.preview{position:static}pre{max-height:540px}}@media(max-width:460px){main{padding:22px 10px}.top{padding:12px}.privacy{display:none}.panel{padding:14px}.fields{grid-template-columns:1fr}.loss-row{grid-template-columns:1.3fr 1fr}.intro h1{font-size:26px}}
+
+</style>
+
+</head>
+<body>
+<header class="top"><div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M7 11L20 6 33 15 29 31 13 33 7 11M20 6L13 33M7 11L33 15M20 6L29 31"/><circle cx="7" cy="11" r="3"/><circle cx="20" cy="6" r="3"/><circle cx="33" cy="15" r="3"/><circle cx="29" cy="31" r="3"/><circle cx="13" cy="33" r="3"/></svg></div><div><strong>MLP-QMMM</strong><small>Configuration Studio</small></div></div><span class="privacy">LOCAL ONLY · NO UPLOADS</span></header>
+<main><section class="intro"><p class="eyebrow">TRAINING WORKBENCH / 01</p><h1>Build your QM/MM training configuration.</h1><p>Configure the dataset, architecture and optimization. Export a YAML file for your local workstation or HPC job.</p></section>
+<div class="workspace"><div class="editor">
+<section class="panel" id="architecture"><div class="section-head"><span>01</span><div><h2>Architecture</h2><p>Choose a model and batching strategy.</p></div></div><div class="fields" id="selectors"></div><div id="preset-actions" class="actions"><button type="button" id="defaults" class="secondary">Model defaults</button><button type="button" id="efficient" class="secondary">Efficient E-GNN preset</button></div><div id="model-fields"></div></section>
+<section class="panel" id="dataset"><div class="section-head"><span>02</span><div><h2>Dataset &amp; adapter</h2><p>File paths refer to the training host, not this browser.</p></div></div><div class="fields" id="dataset-fields"></div><div id="adapter-fields"></div></section>
+<section class="panel" id="loss-section"><div class="section-head"><span>03</span><div><h2>Supervision &amp; loss</h2><p>Gradient targets follow the selected energy surface.</p></div></div><div id="loss-fields"></div><div id="weight-fields"></div></section>
+<section class="panel" id="training"><div class="section-head"><span>04</span><div><h2>Training &amp; resources</h2><p>Control dataset splits, batch budgets, and output.</p></div></div><div id="trainer-fields"></div></section>
+<section class="panel" id="optimization"><div class="section-head"><span>05</span><div><h2>Optimizer &amp; scheduler</h2><p>Adam with configurable learning-rate scheduling.</p></div></div><div id="optim-fields"></div></section>
+</div><aside class="preview panel"><div class="preview-top"><div><p class="eyebrow">LIVE OUTPUT</p><h2>Training YAML</h2></div><span id="status" role="status" aria-live="polite" class="status">Checking</span></div><div id="messages" aria-live="polite"></div><pre id="yaml" tabindex="0"></pre><div class="actions"><button type="button" id="download" class="primary">Download YAML</button><button type="button" id="copy" class="secondary">Copy</button></div><div class="command"><small>VALIDATE ON TRAINING HOST</small><code id="check-command"></code><small>TRAIN</small><code id="run-command"></code></div><div class="actions"><button type="button" id="reset" class="text-button">Reset configuration</button><button type="button" id="save-json" class="text-button">Save editable JSON</button><label class="text-button file-label">Load JSON<input type="file" id="load-json" accept=".json,application/json"></label></div><p class="footnote">Browser checks are preliminary. Use the backend's strict schema and runtime checks before training. No paths or values leave this page.</p></aside></div>
+</main><footer>MLP-QMMM · Static + packed training · Schema-driven configuration · <a href="README.md">Hosting instructions</a></footer>
+<noscript>Enable JavaScript to use the configuration builder.</noscript>
+<p style="text-align:center;padding:12px"><a href="testing/">Open trained-model Evaluation Studio</a></p><script>
+/* Generated by tools/build_web.py; do not edit. */
+window.CONFIG_SCHEMA = {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MLP-QMMM trainer configuration",
+  "description": "UI/configuration aid. Runtime --check-config performs cross-field validation; training validates dataset/model-dependent constraints. Unknown extension keys are permitted.",
+  "type": "object",
+  "required": [
+    "adapter",
+    "model",
+    "losses"
+  ],
+  "properties": {
+    "adapter": {
+      "type": "string",
+      "description": "Built-in adapters: numpy_folder (alias numpy), charmmndo97mts."
+    },
+    "input": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "adapter_kwargs": {
+      "type": "object",
+      "properties": {
+        "workers": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1
+        },
+        "mp_chunk": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1
+        },
+        "compute_deltas": {
+          "type": "boolean",
+          "default": true
+        },
+        "energy_outlier": {
+          "type": "boolean",
+          "default": true
+        },
+        "energy_outlier_fence_k": {
+          "type": "number",
+          "default": 3.5,
+          "minimum": 0
+        },
+        "de_outlier": {
+          "type": "boolean",
+          "default": false
+        },
+        "de_outlier_fence_k": {
+          "type": "number",
+          "default": 3.5,
+          "minimum": 0
+        },
+        "grad_outlier": {
+          "type": "boolean",
+          "default": false
+        },
+        "grad_outlier_fence_k": {
+          "type": "number",
+          "default": 3.5,
+          "minimum": 0
+        },
+        "grad_outlier_metric": {
+          "enum": [
+            "mean_l2",
+            "max_l2",
+            "median_l2"
+          ],
+          "default": "mean_l2"
+        },
+        "mm_charge_zero_eps": {
+          "type": "number",
+          "default": 0.0
+        },
+        "write_summary": {
+          "type": "boolean",
+          "default": true
+        },
+        "save_numpy": {
+          "type": "boolean",
+          "default": false
+        },
+        "exit_after_parse": {
+          "type": "boolean",
+          "default": false
+        },
+        "verbose": {
+          "type": "boolean",
+          "default": false
+        },
+        "progress_every": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 1
+        },
+        "energy_mode": {
+          "enum": [
+            "diff",
+            "diff_demean",
+            "diff_divmean",
+            "diff_zscore",
+            "high",
+            "high_demean",
+            "low",
+            "low_demean"
+          ]
+        },
+        "input_gradient_type": {
+          "enum": [
+            "gradient",
+            "force"
+          ],
+          "default": "gradient",
+          "description": "NumPy raw Cartesian derivative convention; forces are negated to energy gradients."
+        },
+        "input_units": {
+          "enum": [
+            "ev",
+            "kcalmol",
+            "hartreeA",
+            "hartreeB"
+          ],
+          "default": "ev",
+          "description": "Legacy preset; explicit energy_unit, gradient_unit and coordinate_unit override their respective units."
+        },
+        "flex": {
+          "type": "boolean"
+        },
+        "max_qm": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "max_mm": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "demean": {
+          "type": "boolean",
+          "default": true
+        },
+        "grad_outlier_keys": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "summary_json_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary_txt_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "numpy_save_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "energy_unit": {
+          "enum": [
+            "ev",
+            "kcal/mol",
+            "hartree"
+          ],
+          "description": "Raw energy unit; converted to eV. Omit to use legacy preset."
+        },
+        "gradient_unit": {
+          "enum": [
+            "ev/angstrom",
+            "ev/bohr",
+            "kcal/mol/angstrom",
+            "kcal/mol/bohr",
+            "hartree/angstrom",
+            "hartree/bohr"
+          ],
+          "description": "Raw Cartesian derivative unit; converted to eV/angstrom independently of coordinate unit."
+        },
+        "coordinate_unit": {
+          "enum": [
+            "angstrom",
+            "bohr"
+          ],
+          "description": "Raw position unit; converted to angstrom."
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "architecture": {
+          "enum": [
+            "dpmm",
+            "egnn",
+            "dpmm_flex",
+            "egnn_flex"
+          ]
+        },
+        "module": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "n_types": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Defaults to max(6, number of observed/configured species) when omitted."
+        },
+        "validate_inputs": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "architecture"
+          ]
+        },
+        {
+          "required": [
+            "module",
+            "class"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "architecture"
+            ],
+            "properties": {
+              "architecture": {
+                "enum": [
+                  "egnn",
+                  "egnn_flex"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "descriptor": {
+                "type": "object",
+                "properties": {
+                  "Cs": {
+                    "type": "integer",
+                    "default": 128,
+                    "minimum": 1
+                  },
+                  "Cv": {
+                    "type": "integer",
+                    "default": 32,
+                    "minimum": 1
+                  },
+                  "n_layers": {
+                    "type": "integer",
+                    "default": 3,
+                    "minimum": 0
+                  },
+                  "rc": {
+                    "type": "number",
+                    "default": 6.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "kmax": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0
+                  },
+                  "n_rbf": {
+                    "type": "integer",
+                    "default": 32,
+                    "minimum": 1
+                  },
+                  "radial_basis": {
+                    "enum": [
+                      "gaussian",
+                      "bessel"
+                    ],
+                    "default": "gaussian"
+                  },
+                  "msg_hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      256,
+                      256
+                    ]
+                  },
+                  "upd_hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      256,
+                      256
+                    ]
+                  },
+                  "act": {
+                    "enum": [
+                      "tanh",
+                      "relu",
+                      "silu"
+                    ],
+                    "default": "tanh"
+                  },
+                  "factorized_messages": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "shared_message_mlp": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "smooth_message_cutoff": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "rbf_gamma": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "default": null,
+                    "exclusiveMinimum": 0
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "esp": {
+                "type": "object",
+                "properties": {
+                  "use_phi": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "use_E": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "inject_E_into_v": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "add_E_norm_to_s": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "Cs_phi": {
+                    "type": "integer",
+                    "default": 32,
+                    "minimum": 1
+                  },
+                  "phi_hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      64,
+                      64
+                    ]
+                  },
+                  "E_gate_hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      64,
+                      64
+                    ]
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "fitting_net": {
+                "type": "object",
+                "properties": {
+                  "neuron": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      240,
+                      240,
+                      240
+                    ],
+                    "minItems": 1
+                  },
+                  "extra_invariants": {
+                    "type": "object",
+                    "properties": {
+                      "use_v_norm": {
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "use_v_sum_norm": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "use_v2": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
+                  },
+                  "extra_esp_features": {
+                    "type": "object",
+                    "properties": {
+                      "add_phi_feat": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "add_E_norm": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "add_vsum_dot_Ehat": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "local_mm": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "mode": {
+                    "type": "string",
+                    "default": "radial"
+                  },
+                  "rc": {
+                    "type": "number",
+                    "default": 4.5,
+                    "exclusiveMinimum": 0
+                  },
+                  "n_rbf": {
+                    "type": "integer",
+                    "default": 16,
+                    "minimum": 1
+                  },
+                  "radial_basis": {
+                    "enum": [
+                      "gaussian",
+                      "bessel"
+                    ],
+                    "default": "gaussian"
+                  },
+                  "charge_channels": {
+                    "enum": [
+                      "signed",
+                      "split"
+                    ],
+                    "default": "signed"
+                  },
+                  "hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      64
+                    ]
+                  },
+                  "use_scalar": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "use_vector": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "rbf_gamma": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "default": null,
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              "field_gradient": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "hidden": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      32
+                    ]
+                  },
+                  "use_vector": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "scale": {
+                    "type": "number",
+                    "default": 1.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "electric_scale": {
+                    "type": "number",
+                    "default": 1.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "min_distance": {
+                    "type": "number",
+                    "default": 0.0001,
+                    "exclusiveMinimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "architecture"
+            ],
+            "properties": {
+              "architecture": {
+                "enum": [
+                  "dpmm",
+                  "dpmm_flex"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "descriptor": {
+                "type": "object",
+                "properties": {
+                  "neuron": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      25,
+                      50,
+                      100
+                    ],
+                    "minItems": 1
+                  },
+                  "axis_neuron": {
+                    "type": "integer",
+                    "default": 4,
+                    "minimum": 1
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "esp": {
+                "type": "object",
+                "properties": {
+                  "neuron": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      5,
+                      10,
+                      20
+                    ],
+                    "minItems": 1
+                  },
+                  "axis_neuron": {
+                    "type": "integer",
+                    "default": 4,
+                    "minimum": 1
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "fitting_net": {
+                "type": "object",
+                "properties": {
+                  "neuron": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "default": [
+                      240,
+                      240,
+                      240
+                    ],
+                    "minItems": 1
+                  },
+                  "n_types": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "trainer": {
+      "type": "object",
+      "properties": {
+        "seed": {
+          "type": "integer",
+          "default": 42
+        },
+        "epochs": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 1
+        },
+        "batch_size": {
+          "type": "integer",
+          "default": 16,
+          "minimum": 1
+        },
+        "num_workers": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "pin_memory": {
+          "type": "boolean",
+          "default": true
+        },
+        "persistent_workers": {
+          "type": "boolean",
+          "default": false
+        },
+        "val_fraction": {
+          "type": "number",
+          "default": 0.2,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "minimum": 0
+        },
+        "test_fraction": {
+          "type": "number",
+          "default": 0.1,
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "mm_equal_frame_weight": {
+          "type": "boolean",
+          "default": true
+        },
+        "qm_equal_frame_weight": {
+          "type": "boolean",
+          "default": false
+        },
+        "energy_stats_scope": {
+          "enum": [
+            "train",
+            "all"
+          ],
+          "default": "train"
+        },
+        "rot_aug": {
+          "type": "boolean",
+          "default": true
+        },
+        "center": {
+          "type": "boolean",
+          "default": true
+        },
+        "val_rot_eval": {
+          "type": "boolean",
+          "default": false
+        },
+        "test_rot_eval": {
+          "type": "boolean",
+          "default": false
+        },
+        "grad_clip": {
+          "type": "number",
+          "default": 5.0,
+          "minimum": 0
+        },
+        "amp": {
+          "enum": [
+            "off",
+            "fp16",
+            "bf16"
+          ],
+          "default": "off"
+        },
+        "early_stop_patience": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 0
+        },
+        "early_stop_min_delta": {
+          "type": "number",
+          "default": 0.0001,
+          "minimum": 0
+        },
+        "monitor": {
+          "type": "string",
+          "description": "val_unw or rmse:<configured loss key>, physical eV-based RMSE",
+          "default": "val_unw"
+        },
+        "print_units": {
+          "enum": [
+            "eV",
+            "kcal/mol"
+          ],
+          "default": "eV"
+        },
+        "print_detail": {
+          "enum": [
+            "short",
+            "full"
+          ],
+          "default": "short"
+        },
+        "print_every": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1
+        },
+        "progress_every": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1
+        },
+        "live_progress": {
+          "type": "boolean",
+          "default": true
+        },
+        "save_progress": {
+          "type": "boolean",
+          "default": true
+        },
+        "save_script_every": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "export_script": {
+          "type": "boolean",
+          "description": "Default true for static, false for flexible models."
+        },
+        "save_last": {
+          "type": "boolean",
+          "default": true
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false
+        },
+        "save_test_data": {
+          "type": "boolean",
+          "default": true
+        },
+        "max_qm_atoms_per_batch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 1
+        },
+        "max_qq_pairs_per_batch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 1
+        },
+        "max_qmmm_pairs_per_batch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 1
+        },
+        "goal_stop": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "check_every": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "patience": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "units": {
+              "enum": [
+                "eV",
+                "kcal/mol",
+                "kcal"
+              ],
+              "default": "kcal"
+            },
+            "thresholds": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "device": {
+          "type": "string",
+          "description": "cpu, cuda or cuda:N"
+        },
+        "out_dir": {
+          "type": "string"
+        },
+        "save_path": {
+          "type": "string"
+        },
+        "progress_txt": {
+          "type": "string"
+        },
+        "species": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "torch_num_threads": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "torch_interop_threads": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "print_keys": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "dataparallel": {
+          "const": false,
+          "default": false
+        },
+        "resume_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Full checkpoint; continue at the next epoch with original optimizer, scheduler and split. Use a new output directory."
+        },
+        "pretrained_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Full checkpoint; load model weights and original energy normalization, start a new optimizer and schedule. Use a new output directory."
+        }
+      }
+    },
+    "optim": {
+      "type": "object",
+      "properties": {
+        "lr": {
+          "type": "number",
+          "default": 0.0005,
+          "exclusiveMinimum": 0
+        },
+        "weight_decay": {
+          "type": "number",
+          "default": 0.0,
+          "minimum": 0
+        },
+        "schedule": {
+          "enum": [
+            "plateau",
+            "exponential",
+            "mixed",
+            "onecycle",
+            "none"
+          ],
+          "default": "plateau"
+        },
+        "plateau": {
+          "type": "object",
+          "properties": {
+            "factor": {
+              "type": "number",
+              "default": 0.5,
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "patience": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 0
+            },
+            "min_lr": {
+              "type": "number",
+              "default": 1e-06,
+              "minimum": 0
+            },
+            "threshold": {
+              "type": "number",
+              "default": 0.0001,
+              "minimum": 0
+            }
+          }
+        },
+        "exponential": {
+          "type": "object",
+          "properties": {
+            "factor": {
+              "type": "number",
+              "default": 0.99,
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "min_lr": {
+              "type": "number",
+              "default": 1e-06,
+              "minimum": 0
+            }
+          }
+        },
+        "mixed": {
+          "type": "object",
+          "properties": {
+            "exp_factor": {
+              "type": "number",
+              "default": 0.99,
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "min_lr": {
+              "type": "number",
+              "default": 1e-06,
+              "minimum": 0
+            },
+            "patience": {
+              "type": "integer",
+              "default": 8,
+              "minimum": 1
+            },
+            "threshold": {
+              "type": "number",
+              "default": 0.0001,
+              "minimum": 0
+            },
+            "plat_factor": {
+              "type": "number",
+              "default": 0.5,
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "cooldown": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0
+            }
+          }
+        },
+        "max_lr": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "pct_start": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "default": 0.3
+        },
+        "div_factor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 25
+        },
+        "final_div_factor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 10000.0
+        },
+        "anneal": {
+          "enum": [
+            "cos",
+            "linear"
+          ],
+          "default": "cos"
+        }
+      }
+    },
+    "weighting": {
+      "type": "object",
+      "properties": {
+        "uncertainty": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "weight_schedule": {
+      "type": "object",
+      "properties": {
+        "energy_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "dE",
+            "energy"
+          ]
+        },
+        "grad_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "qm_*",
+            "mm_*"
+          ]
+        },
+        "w_ene": {
+          "type": "number",
+          "default": 1.0
+        },
+        "w_grad_max": {
+          "type": "number",
+          "default": 100.0
+        }
+      }
+    },
+    "masks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "losses": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "mse",
+              "l2",
+              "mae",
+              "l1",
+              "huber",
+              "smoothl1"
+            ],
+            "default": "mse"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1.0
+          },
+          "beta": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 1.0
+          }
+        }
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "adapter": {
+            "enum": [
+              "numpy",
+              "numpy_folder"
+            ]
+          },
+          "adapter_kwargs": {
+            "type": "object"
+          },
+          "weight": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "formal_charge": {
+            "type": "integer"
+          },
+          "multiplicity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "trajectory_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trajectory_regex": {
+            "type": "string",
+            "minLength": 1
+          },
+          "window_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "window_regex": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame_regex": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "input"
+        ]
+      },
+      "minItems": 1,
+      "description": "Named sources. All must use the same target level and compatible reference Hamiltonian."
+    },
+    "energy_normalization": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "enum": [
+            "none",
+            "global_mean",
+            "system_mean",
+            "composition_mean",
+            "atomic_reference",
+            "atomic_reference_zscore",
+            "atomic_system"
+          ]
+        },
+        "scale": {
+          "enum": [
+            "none",
+            "std",
+            "mean_abs"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "outlier_detection": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "group_by": {
+          "enum": [
+            "system_id",
+            "composition",
+            "global",
+            "atomic_residual"
+          ]
+        },
+        "energy": {
+          "type": "boolean"
+        },
+        "energy_fence_k": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_group_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "apply_to": {
+          "enum": [
+            "train",
+            "all"
+          ]
+        },
+        "gradient": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "metric": {
+              "enum": [
+                "mean_l2",
+                "max_l2",
+                "median_l2"
+              ]
+            },
+            "fence_k": {
+              "type": "number",
+              "minimum": 0
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "split": {
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "enum": [
+            "random",
+            "stratified_system",
+            "grouped_trajectory",
+            "grouped_window",
+            "leave_one_system_out"
+          ]
+        },
+        "test_systems": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "sampling": {
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "enum": [
+            "uniform_frames",
+            "uniform_systems",
+            "sqrt_proportional",
+            "weighted"
+          ]
+        },
+        "epoch_size": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "enum": [
+            "memory",
+            "indexed",
+            "sharded"
+          ]
+        },
+        "chunk_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "shard_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cache_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "input"
+      ]
+    },
+    {
+      "required": [
+        "datasets"
+      ]
+    }
+  ]
+};
+window.EFFICIENT_MODEL = {
+  "n_types": 6,
+  "validate_inputs": true,
+  "descriptor": {
+    "Cs": 64,
+    "Cv": 16,
+    "n_layers": 3,
+    "rc": 6.0,
+    "kmax": 0,
+    "n_rbf": 24,
+    "radial_basis": "gaussian",
+    "rbf_gamma": null,
+    "msg_hidden": [
+      128,
+      128
+    ],
+    "upd_hidden": [
+      128,
+      128
+    ],
+    "act": "tanh",
+    "factorized_messages": true,
+    "shared_message_mlp": true,
+    "smooth_message_cutoff": true
+  },
+  "esp": {
+    "use_phi": true,
+    "use_E": true,
+    "inject_E_into_v": true,
+    "add_E_norm_to_s": true,
+    "Cs_phi": 16,
+    "phi_hidden": [
+      32,
+      32
+    ],
+    "E_gate_hidden": [
+      32,
+      32
+    ]
+  },
+  "local_mm": {
+    "enabled": true,
+    "mode": "radial",
+    "rc": 4.5,
+    "n_rbf": 16,
+    "radial_basis": "gaussian",
+    "rbf_gamma": null,
+    "charge_channels": "signed",
+    "hidden": [
+      64
+    ],
+    "use_scalar": true,
+    "use_vector": true
+  },
+  "field_gradient": {
+    "enabled": false,
+    "hidden": [
+      32
+    ],
+    "use_vector": true,
+    "scale": 1.0,
+    "electric_scale": 1.0,
+    "min_distance": 0.0001
+  },
+  "fitting_net": {
+    "neuron": [
+      128,
+      128,
+      128
+    ],
+    "extra_invariants": {
+      "use_v_norm": true,
+      "use_v_sum_norm": false,
+      "use_v2": false
+    },
+    "extra_esp_features": {
+      "add_phi_feat": false,
+      "add_E_norm": false,
+      "add_vsum_dot_Ehat": false
+    }
+  }
+};
+
+/* Client-side configuration builder. No network requests or external dependencies. */
+'use strict';
+const S=window.CONFIG_SCHEMA, P=S.properties;
+const $=id=>document.getElementById(id);
+const clone=v=>JSON.parse(JSON.stringify(v));
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const badKeys=new Set(['__proto__','prototype','constructor']);
+const node=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+const get=(o,path)=>path.reduce((a,k)=>a?.[k],o);
+function set(o,path,value){for(const k of path)if(badKeys.has(k))throw Error('Unsafe key');const key=path.at(-1);for(const k of path.slice(0,-1)){if(!o[k]||typeof o[k]!=='object'||Array.isArray(o[k]))o[k]={};o=o[k];}if(value===undefined)delete o[key];else o[key]=value;}
+function defaults(s){if(has(s,'default'))return clone(s.default);if(s.properties){const o={};for(const [k,v] of Object.entries(s.properties)){const d=defaults(v);if(d!==undefined)o[k]=d;}return o;}return undefined;}
+function merge(a,b){const result=clone(a);for(const [k,v] of Object.entries(b||{})){if(badKeys.has(k))throw Error('Unsafe JSON key');result[k]=v&&typeof v==='object'&&!Array.isArray(v)&&result[k]&&typeof result[k]==='object'&&!Array.isArray(result[k])?merge(result[k],v):clone(v);}return result;}
+const archNames={dpmm:'DeepPot-MM · static',egnn:'EIE-GNN · static',dpmm_flex:'DeepPot-MM · flexible',egnn_flex:'EIE-GNN · flexible'};
+const modeNames={diff:'Δ energy',diff_demean:'Δ energy · demeaned',diff_divmean:'Δ energy · divide by mean',diff_zscore:'Δ energy · z-score',high:'High-level energy',high_demean:'High-level · demeaned',low:'Low-level energy',low_demean:'Low-level · demeaned'};
+const lossNames={energy:'Energy',qm_grad:'QM Cartesian gradients',mm_grad:'MM Cartesian gradients',mm_espgrad:'MM ESP gradients'};
+const displayNames={Cs:'Scalar channels (Cs)',Cv:'Vector channels (Cv)',Cs_phi:'ESP scalar channels (Cs_phi)',rc:'Cutoff radius (Å)',n_rbf:'Radial basis size',kmax:'Maximum neighbors (0 = unlimited)',neuron:'Layer widths',n_types:'Species-channel capacity',energy_stats_scope:'Energy statistics scope',mm_equal_frame_weight:'MM frame-equal weighting',qm_equal_frame_weight:'QM frame-equal weighting',max_qm:'QM padding capacity',max_mm:'MM padding capacity',energy_mode:'Energy learning mode',input_units:'Legacy input units',energy_unit:'Raw energy unit',gradient_unit:'Raw gradient / force unit',coordinate_unit:'Raw coordinate unit',input_gradient_type:'Input gradient convention',max_qq_pairs_per_batch:'QM–QM candidate pair budget',max_qmmm_pairs_per_batch:'QM–MM candidate pair budget',max_qm_atoms_per_batch:'QM atom budget',species:'Species vocabulary (atomic numbers)',rot_aug:'Rotation augmentation',mm_charge_zero_eps:'Zero-charge masking threshold',use_phi:'Use electrostatic potential',use_E:'Use electric field',inject_E_into_v:'Inject field into vector features',add_E_norm_to_s:'Add field norm to scalar features',local_mm:'Local MM embedding',field_gradient:'Electric-field gradient tensor',amp:'Precision / AMP',goal_stop:'Goal-based stopping'};
+const label=k=>displayNames[k]||k.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());
+const flex=()=>state.model.architecture.endsWith('_flex');
+const egnn=()=>state.model.architecture.startsWith('egnn');
+const legacyUnits={ev:['ev','ev/angstrom','angstrom'],kcalmol:['kcal/mol','kcal/mol/angstrom','angstrom'],hartreeA:['hartree','hartree/angstrom','angstrom'],hartreeB:['hartree','hartree/bohr','bohr']};
+const unitKeys=['energy_unit','gradient_unit','coordinate_unit'];
+function migrateUnits(a){const u=legacyUnits[a.input_units??'ev'];if(!u)throw Error('Unknown legacy input_units: '+a.input_units);unitKeys.forEach((k,i)=>{if(!has(a,k))a[k]=u[i]});delete a.input_units;return a;}
+const numpy=()=>state.adapter==='numpy_folder'||state.adapter==='numpy';
+const modelBranch=arch=>P.model.allOf.find(x=>x.if.properties.architecture.enum.includes(arch)).then.properties;
+function modelDefaults(arch,efficient=false){let o={architecture:arch,...defaults({properties:{...P.model.properties,...modelBranch(arch)}})};if(efficient&&arch.startsWith('egnn')){o=merge(o,window.EFFICIENT_MODEL);delete o.n_types;}delete o.module;delete o.class;delete o.inputs;o.architecture=arch;return o;}
+function initial(){return {adapter:'numpy_folder',input:'./dataset/*.npz',adapter_kwargs:migrateUnits({...defaults(P.adapter_kwargs),energy_mode:'diff_demean',energy_outlier:false,flex:true,max_qm:null,max_mm:null}),model:modelDefaults('egnn_flex',true),trainer:{...defaults(P.trainer),device:'cuda',out_dir:'runs/egnn_flex',export_script:false,rot_aug:false,max_qm_atoms_per_batch:3000,max_qq_pairs_per_batch:100000,max_qmmm_pairs_per_batch:5000000,print_units:'kcal/mol'},optim:defaults(P.optim),weighting:{uncertainty:false},weight_schedule:defaults(P.weight_schedule),masks:{},losses:{energy:{type:'mse',weight:1},qm_grad:{type:'mse',weight:1},mm_espgrad:{type:'mse',weight:1}}};}
+let state=initial(), invalid=new Map(), currentYAML='', currentErrors=[];
+function errorsAt(path,msg){const id=path.join('.');if(msg)invalid.set(id,msg);else invalid.delete(id);}
+function parseList(str,item){const parts=str.trim()?str.split(/[\s,]+/).filter(Boolean):[];return parts.map(p=>{if(item?.type==='integer'||item?.type==='number'){const n=Number(p);if(!Number.isFinite(n)||(item.type==='integer'&&!Number.isInteger(n)))throw Error('Use valid '+item.type+' values separated by commas.');return n;}return p;});}
+function assertSafe(value){if(value&&typeof value==='object')for(const [k,v] of Object.entries(value)){if(badKeys.has(k))throw Error('Unsafe JSON key: '+k);assertSafe(v);}}
+function makeField(path,s,opts={}){
+ const k=path.at(-1), id=path.join('.'), v=get(state,path), types=Array.isArray(s.type)?s.type:[s.type], type=types.find(t=>t!=='null');
+ const f=node('div','field'+(type==='object'||opts.wide?' wide':''));const lab=node('label','',opts.title||label(k));lab.htmlFor=id;let el;
+ if(s.const===false){return f;}
+ if(s.enum){el=node('select');for(const item of s.enum){let op=node('option','',opts.names?.[item]||String(item));op.value=String(item);el.append(op);}el.value=String(v??s.default??s.enum[0]);}
+ else if(type==='boolean'){el=node('input');el.type='checkbox';el.checked=Boolean(v??s.default);lab.className='checkbox-label';lab.prepend(el);f.append(lab);}
+ else if(type==='object'){el=node('textarea');el.value=JSON.stringify(v??{},null,2);el.spellcheck=false;}
+ else {el=node('input');el.type=type==='integer'||type==='number'?'number':'text';if(el.type==='number'){el.step=type==='integer'?'1':'any';if(s.minimum!==undefined)el.min=s.minimum;}if(type==='array')el.value=Array.isArray(v)?v.join(', '):'';else el.value=v??'';el.placeholder=types.includes('null')?'Auto / null':v===undefined?'Use backend default':'';}
+ el.id=id;el.dataset.path=id;if(type!=='boolean')f.append(lab,el);
+ const detail=opts.help||s.description||(types.includes('null')?'Blank = auto / null.':type==='array'?'Comma-separated values.':'');if(detail)f.append(node('small','',detail));
+ const event=el.tagName==='SELECT'||el.type==='checkbox'?'change':'input';el.addEventListener(event,()=>{try{let val;if(el.type==='checkbox')val=el.checked;else if(s.enum)val=el.value;else if(type==='object'){val=JSON.parse(el.value||'{}');assertSafe(val);if(!val||Array.isArray(val)||typeof val!=='object')throw Error('Expected JSON object.');}else if(type==='array'){val=!el.value.trim()&&types.includes('null')?null:parseList(el.value,s.items);}else if(el.value===''){val=types.includes('null')?null:undefined;}else if(type==='integer'||type==='number'){val=Number(el.value);if(!Number.isFinite(val)||(type==='integer'&&!Number.isInteger(val)))throw Error('Enter a valid '+type+'.');}else val=el.value;
+ if(el.validity?.badInput)throw Error('Enter a valid number.');set(state,path,val);errorsAt(path);if(opts.change)opts.change(val);else update();}catch(e){errorsAt(path,id+': '+e.message);update();}});
+ return f;
+}
+function fields(container,path,properties,opts={}){const grid=node('div','fields');for(const [k,s] of Object.entries(properties)){if(opts.skip?.includes(k)||s.const===false||!visible(path,k))continue;if(s.properties){const details=node('details');details.append(node('summary','',label(k)));fields(details,[...path,k],s.properties);container.append(details);}else grid.append(makeField([...path,k],s,{names:k==='energy_mode'?modeNames:k==='input_gradient_type'?{gradient:'Gradient (∂E/∂R)',force:'Force (−∂E/∂R)'}:undefined,change:opts.changes?.[k]}));}if(grid.childElementCount)container.prepend(grid);}
+function section(parent,title,path,props,open=false,skip=[]){const d=node('details');d.open=open;d.append(node('summary','',title));const body=node('div');fields(body,path,props,{skip});d.append(body);parent.append(d);}
+function visible(path,key){const group=path.join('.');if(group==='trainer'&&!flex()&&key.startsWith('max_')&&key.endsWith('_per_batch'))return false;if(group==='adapter_kwargs'){if(key==='input_units')return false;if(!numpy()&&['flex','max_qm','input_gradient_type',...unitKeys].includes(key))return false;if(numpy()&&key==='demean')return false;if(key==='max_qm'&&!flex())return false;}if(group==='optim'){if(['plateau','exponential','mixed'].includes(key))return key===state.optim.schedule;if(['max_lr','pct_start','div_factor','final_div_factor','anneal'].includes(key))return state.optim.schedule==='onecycle';}return true;}
+function render(){invalid.clear();for(const id of ['selectors','model-fields','dataset-fields','adapter-fields','loss-fields','weight-fields','trainer-fields','optim-fields'])$(id).replaceChildren();
+ $('selectors').append(makeField(['model','architecture'],P.model.properties.architecture,{names:archNames,change:arch=>{state.model=modelDefaults(arch,false);state.trainer.export_script=!flex();state.trainer.out_dir='runs/'+arch;state.adapter_kwargs.flex=flex();state.adapter_kwargs.max_qm=flex()?null:500;state.adapter_kwargs.max_mm=flex()&&numpy()?null:5000;if(!flex())for(const k of Object.keys(state.trainer))if(k.startsWith('max_')&&k.endsWith('_per_batch'))state.trainer[k]=null;render();}}),makeField(['model','n_types'],P.model.properties.n_types,{help:'Blank = infer vocabulary capacity (at least 6).'}));$('efficient').hidden=!egnn();
+ const branch=modelBranch(state.model.architecture);for(const [k,s] of Object.entries(branch))section($('model-fields'),label(k),['model',k],s.properties,k==='descriptor');section($('model-fields'),'Model validation',['model'],{validate_inputs:P.model.properties.validate_inputs});
+ $('dataset-fields').append(makeField(['adapter'],{enum:['numpy_folder','charmmmndo97mts']},{names:{numpy_folder:'NumPy frame files (.npz)',charmmmndo97mts:'CHARMM MNDO97-MTS logs'},change:()=>{state.adapter_kwargs.max_mm=numpy()&&flex()?null:5000;render();}}),makeField(['adapter_kwargs','energy_mode'],P.adapter_kwargs.properties.energy_mode,{names:modeNames,change:()=>{renderLosses();update();}}));
+ const pathField=node('div','field wide');const pathLabel=node('label','','Input path(s) or glob(s)');pathLabel.htmlFor='input-path';const pathInput=node('textarea');pathInput.id='input-path';pathInput.value=Array.isArray(state.input)?state.input.join('\n'):state.input||'';pathInput.spellcheck=false;pathInput.addEventListener('input',()=>{const a=pathInput.value.split('\n').map(x=>x.trim()).filter(Boolean);state.input=a.length===1?a[0]:a;update();});pathField.append(pathLabel,pathInput,node('small','','One path per line; globs are expanded on the training host.'));$('dataset-fields').append(pathField);
+ const extraKeys=['datasets','energy_normalization','outlier_detection','split','sampling','storage'];
+ const multi=node('details');multi.open=extraKeys.some(k=>has(state,k));multi.append(node('summary','','Multisystem data and energy references (optional)'));
+ const detail=node('div','field wide');const ml=node('label','','Multisystem configuration (JSON)');ml.htmlFor='multisystem-json';const mt=node('textarea');mt.id='multisystem-json';mt.rows=12;mt.spellcheck=false;const current=Object.fromEntries(extraKeys.filter(k=>has(state,k)).map(k=>[k,state[k]]));mt.value=Object.keys(current).length?JSON.stringify(current,null,2):'';
+ mt.placeholder=JSON.stringify({datasets:[{name:'system_A',input:'./data/A/*.npz'},{name:'system_B',input:'./data/B/*.npz'}],energy_normalization:{method:'atomic_reference',scale:'none'},outlier_detection:{enabled:false,group_by:'system_id'},split:{strategy:'stratified_system'},sampling:{strategy:'uniform_systems'},storage:{backend:'sharded',chunk_frames:128,shard_frames:256}},null,2);
+ mt.addEventListener('input',()=>{try{const x=mt.value.trim()?JSON.parse(mt.value):{};assertSafe(x);if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!extraKeys.includes(k)))throw Error('Only multisystem configuration keys are permitted.');for(const k of extraKeys)delete state[k];Object.assign(state,x);errorsAt(['multisystem']);update();}catch(e){errorsAt(['multisystem'],e.message);update();}});
+ const example=node('button','','Load multisystem example');example.type='button';example.addEventListener('click',()=>{mt.value=mt.placeholder;mt.dispatchEvent(new Event('input'));});detail.append(ml,mt,example,node('small','','Named sources override the ordinary input path. All sources must share a reference method/target. Use raw high, low or diff energy modes; disable legacy adapter outlier flags. Blank retains the original single-dataset pipeline.'));multi.append(detail);$('dataset-fields').append(multi);
+
+ const a=P.adapter_kwargs.properties;fields($('adapter-fields'),['adapter_kwargs'],Object.fromEntries([...unitKeys,'input_gradient_type','max_qm','max_mm','workers','energy_outlier','de_outlier','grad_outlier'].map(k=>[k,a[k]])));section($('adapter-fields'),'Advanced adapter settings',['adapter_kwargs'],a,false,['energy_mode','input_units',...unitKeys,'input_gradient_type','max_qm','max_mm','workers','energy_outlier','de_outlier','grad_outlier','flex','exit_after_parse','demean']);
+ renderLosses();section($('weight-fields'),'Loss weighting',['weighting'],P.weighting.properties);section($('weight-fields'),'LR-dependent weighting',['weight_schedule'],P.weight_schedule.properties);section($('weight-fields'),'Custom masks',[],{masks:P.masks});
+ const t=P.trainer.properties, essentials=['device','out_dir','resume_from','pretrained_from','epochs','batch_size','species','seed','val_fraction','test_fraction','amp','num_workers','energy_stats_scope'];fields($('trainer-fields'),['trainer'],Object.fromEntries(essentials.map(k=>[k,t[k]])));
+ if(flex())section($('trainer-fields'),'Flexible batch budgets',['trainer'],Object.fromEntries(['max_qm_atoms_per_batch','max_qq_pairs_per_batch','max_qmmm_pairs_per_batch'].map(k=>[k,t[k]])),true);
+ section($('trainer-fields'),'Advanced training, reporting & stopping',['trainer'],t,false,[...essentials,'max_qm_atoms_per_batch','max_qq_pairs_per_batch','max_qmmm_pairs_per_batch','dataparallel']);
+ renderOptim();update();}
+function resolvedLoss(k){const m=state.adapter_kwargs.energy_mode||'diff';const level=m.split('_')[0];return k==='qm_grad'?level==='diff'?'qm_dgrad':'qm_grad_'+level:k==='mm_grad'?level==='diff'?'mm_dgrad':'mm_grad_'+level:k==='mm_espgrad'?level==='diff'?'mm_espgrad_d':'mm_espgrad_'+level:k;}
+function renderLosses(){for(const k of invalid.keys())if(k.startsWith('losses.'))invalid.delete(k);const root=$('loss-fields');root.replaceChildren();for(const k of new Set([...Object.keys(lossNames),...Object.keys(state.losses)])){const row=node('div','loss-row');const enabled=has(state.losses,k), cb=node('input');cb.type='checkbox';cb.id='loss-enable-'+k;cb.checked=enabled;const lab=node('label','checkbox-label',lossNames[k]||k);lab.htmlFor=cb.id;lab.prepend(cb);row.append(lab);cb.addEventListener('change',()=>{if(cb.checked)state.losses[k]={type:'mse',weight:1};else delete state.losses[k];renderLosses();update();});if(enabled){const p=P.losses.additionalProperties.properties;row.append(makeField(['losses',k,'type'],p.type),makeField(['losses',k,'weight'],p.weight),makeField(['losses',k,'beta'],p.beta,{help:'Huber only'}));}root.append(row);if(enabled&&resolvedLoss(k)!==k)root.append(node('p','muted','Target: '+resolvedLoss(k)));}}
+function renderOptim(){const root=$('optim-fields');root.replaceChildren();fields(root,['optim'],P.optim.properties,{changes:{schedule:()=>{renderOptim();update();}}});}
+function effective(){const c=clone(state);delete c.model.module;delete c.model.class;delete c.model.inputs;c.adapter=c.adapter==='numpy'?'numpy_folder':c.adapter;
+ if(numpy()){migrateUnits(c.adapter_kwargs);c.adapter_kwargs.flex=flex();delete c.adapter_kwargs.demean;if(!flex())delete c.adapter_kwargs.max_qm;}else{delete c.adapter_kwargs.flex;delete c.adapter_kwargs.max_qm;delete c.adapter_kwargs.input_units;for(const k of unitKeys)delete c.adapter_kwargs[k];delete c.adapter_kwargs.input_gradient_type;delete c.adapter_kwargs.demean;}
+ delete c.adapter_kwargs.exit_after_parse;delete c.trainer.dataparallel;if(!flex())for(const k of Object.keys(c.trainer))if(k.startsWith('max_')&&k.endsWith('_per_batch'))delete c.trainer[k];
+ for(const k of ['plateau','exponential','mixed'])if(c.optim.schedule!==k)delete c.optim[k];if(c.optim.schedule!=='onecycle')for(const k of ['max_lr','pct_start','div_factor','final_div_factor','anneal'])delete c.optim[k];
+ return c;}
+// Validation covers the schema features used by the built-in forms; backend JSON Schema validation is authoritative.
+function schemaCheck(v,s,path,errors){if(v===undefined)return;const t=v===null?'null':Array.isArray(v)?'array':typeof v, types=Array.isArray(s.type)?s.type:[s.type];if(s.type&&!types.includes(t)&&!(types.includes('integer')&&Number.isInteger(v))){errors.push(path+' has the wrong type.');return;}if(s.enum&&!s.enum.includes(v))errors.push(path+' is not a supported value.');if(typeof v==='number'&&(!Number.isFinite(v)||(s.minimum!==undefined&&v<s.minimum)||(s.exclusiveMinimum!==undefined&&v<=s.exclusiveMinimum)||(s.maximum!==undefined&&v>s.maximum)||(s.exclusiveMaximum!==undefined&&v>=s.exclusiveMaximum)))errors.push(path+' is outside the allowed range.');if(t==='array'){if(s.minItems&&v.length<s.minItems)errors.push(path+' needs more entries.');if(s.uniqueItems&&new Set(v).size!==v.length)errors.push(path+' must contain unique entries.');if(s.items)v.forEach((item,i)=>schemaCheck(item,s.items,path+'['+i+']',errors));}if(t==='object'){for(const k of s.required||[])if(!has(v,k))errors.push(path+'.'+k+' is required.');for(const [k,item] of Object.entries(v)){if(s.properties?.[k])schemaCheck(item,s.properties[k],path+'.'+k,errors);else if(typeof s.additionalProperties==='object')schemaCheck(item,s.additionalProperties,path+'.'+k,errors);}}}
+function validate(c){const e=[...invalid.values()],w=[];schemaCheck(c,S,'config',e);for(const [k,s] of Object.entries(modelBranch(c.model.architecture)))schemaCheck(c.model[k],s,'model.'+k,e);const t=c.trainer,a=c.adapter_kwargs,o=c.optim,m=c.model;
+ if(t.resume_from&&t.pretrained_from)e.push('Choose resume or pretrained, not both.');if((t.resume_from||t.pretrained_from)&&t.overwrite)e.push('Restart requires overwrite=false and a new output directory.');if((!c.input||(Array.isArray(c.input)&&!c.input.length))&&!c.datasets?.length)e.push('Enter at least one input path or named dataset.');if(['datasets','energy_normalization','outlier_detection','split','sampling','storage'].some(k=>has(c,k))){if(!numpy())e.push('Multisystem data currently require the NumPy adapter.');if(a.energy_outlier||a.de_outlier||a.grad_outlier)e.push('Disable legacy adapter outlier flags for the multisystem pipeline.');if(t.energy_stats_scope!=='train')e.push('Multisystem statistics must be fit on train.');if(c.datasets&&new Set(c.datasets.map(d=>d.name)).size!==c.datasets.length)e.push('Dataset names must be unique.');}if(!a.energy_mode)e.push('Choose an energy mode.');if(!Object.keys(c.losses).length||!Object.values(c.losses).some(x=>(x.weight??1)>0))e.push('Enable at least one loss with positive weight.');
+ if(!(t.val_fraction>0&&t.test_fraction>=0&&t.val_fraction+t.test_fraction<1))e.push('Validation fraction must be > 0; test fraction ≥ 0; sum < 1.');for(const k of ['epochs','batch_size','progress_every','print_every'])if(t[k]!==undefined&&!(Number.isInteger(t[k])&&t[k]>0))e.push('trainer.'+k+' must be a positive integer.');
+ if((!flex()||!numpy())&&(!Number.isInteger(a.max_mm)||a.max_mm<0))e.push('Static/CHARMM max_mm must be a nonnegative integer.');if(numpy()&&flex()&&a.max_qm!==null&&a.max_qm!==undefined&&a.max_qm<1)e.push('max_qm must be positive or null.');
+ const sizes=[m.n_types,m.descriptor?.n_types,m.esp?.n_types,m.fitting_net?.n_types].filter(x=>x!==undefined);if(new Set(sizes).size>1)e.push('All explicit n_types settings must agree.');if(t.species&&t.species.length===0)e.push('Species must be null or a nonempty list.');if(t.species&&t.species.some(z=>!Number.isInteger(z)||z<=0))e.push('Atomic numbers must be positive integers.');if(t.species&&new Set(t.species).size!==t.species.length)e.push('Species vocabulary contains duplicates.');if(t.species&&sizes.length&&sizes[0]<t.species.length)e.push('n_types is too small for the species vocabulary.');
+ const level=a.energy_mode?.split('_')[0];for(const k of Object.keys(c.losses)){if(k==='dE'&&level!=='diff')e.push('dE requires a delta mode.');for(const suffix of ['high','low'])if(k.endsWith('_'+suffix)&&level!==suffix)e.push(k+' conflicts with the energy mode.');if((k.endsWith('_dgrad')||k==='mm_espgrad_d')&&level!=='diff')e.push(k+' requires a delta mode.');if(k==='mm_esp')w.push('Reference mm_esp is not supplied by the built-in adapters.');}
+ if(level==='diff'&&a.compute_deltas===false&&Object.keys(c.losses).some(k=>k.includes('grad')))e.push('Delta-gradient supervision requires compute_deltas=true.');
+ if(t.monitor!=='val_unw'&&(!t.monitor?.startsWith('rmse:')||!has(c.losses,t.monitor.slice(5))))e.push('Monitor must be val_unw or rmse:<enabled loss key>.');if(t.goal_stop?.enabled){const g=t.goal_stop;if(!Object.keys(g.thresholds||{}).length)e.push('Goal stop needs at least one threshold.');for(const k of Object.keys(g.thresholds||{}))if(!has(c.losses,k))e.push('Goal threshold must name an enabled loss: '+k);}
+ if(!(o.lr>0))e.push('Learning rate must be positive.');if(o.schedule==='onecycle'&&!(o.pct_start>0&&o.pct_start<1))e.push('OneCycle pct_start must be between 0 and 1.');
+ if(egnn()&&m.descriptor?.smooth_message_cutoff!==true)w.push('Legacy cutoff can give discontinuous messages; enable smooth_message_cutoff for new MD-oriented models.');if(egnn()&&m.descriptor?.kmax>0)w.push('kmax can introduce neighbor-switching discontinuities.');if(flex()&&a.energy_outlier)w.push('Global energy outlier filtering can reject distinct chemical compositions.');if(t.device==='cpu'&&t.amp!=='off')e.push('CPU training requires AMP off.');if(egnn()&&m.local_mm?.enabled&&!m.local_mm.use_scalar&&!m.local_mm.use_vector)e.push('Enable a scalar or vector local MM path.');if(!egnn()){for(const name of ['descriptor','esp','fitting_net']){const q=m[name],widths=q?.neuron||[];if(widths.length){for(let i=1;i<widths.length;i++)if(widths[i]!==widths[i-1]&&widths[i]!==2*widths[i-1])e.push(name+' residual widths must remain equal or double.');if(q.axis_neuron!==undefined&&q.axis_neuron>widths.at(-1))e.push(name+' axis_neuron exceeds the last embedding width.');}}}else{const widths=m.fitting_net?.neuron||[];for(let i=1;i<widths.length;i++)if(widths[i]!==widths[i-1]&&widths[i]!==2*widths[i-1])e.push('Fitting residual widths must remain equal or double.');}if(t.amp!=='off')w.push('AMP needs derivative-accuracy validation on your GPU.');if(flex()&&t.export_script)w.push('Flexible TorchScript export has not been validated.');if(!numpy())w.push('CHARMM input is padded by its adapter; the flexible trainer trims trailing padding.');return {errors:[...new Set(e)],warnings:[...new Set(w)]};}
+function yamlString(v,indent=0){const pad=' '.repeat(indent);const scalar=x=>x===null?'null':typeof x==='string'?JSON.stringify(x):typeof x==='number'&&/e/i.test(String(x))?String(x).replace(/^(-?\d+)e/i,'$1.0e'):String(x);const nested=x=>x!==null&&typeof x==='object'&&Object.keys(x).length>0;const simple=x=>x!==null&&typeof x==='object'?Array.isArray(x)?'[]':'{}':scalar(x);const key=x=>/^[A-Za-z_][A-Za-z0-9_-]*$/.test(x)&&!['null','true','false','yes','no','on','off','y','n'].includes(x.toLowerCase())?x:JSON.stringify(x);if(Array.isArray(v))return v.map(x=>pad+'-'+(nested(x)?'\n'+yamlString(x,indent+2):' '+simple(x))).join('\n');return Object.entries(v).map(([k,x])=>pad+key(k)+':'+(nested(x)?'\n'+yamlString(x,indent+2):' '+simple(x))).join('\n');}
+function update(){const c=effective();const {errors,warnings}=validate(c);currentErrors=errors;currentYAML='# MLP-QMMM configuration · generated locally\n'+yamlString(c)+'\n';$('yaml').textContent=currentYAML;$('messages').replaceChildren(...errors.map(x=>node('div','error',x)),...warnings.map(x=>node('div','warning',x)));$('status').textContent=errors.length?errors.length+' issue'+(errors.length===1?'':'s'):'Ready to export';$('status').classList.toggle('bad',!!errors.length);$('download').disabled=$('copy').disabled=!!errors.length;$('check-command').textContent='mlp-qmmm config.yaml --strict-schema --check-config';$('run-command').textContent='python -m mlp_qmmm.b_training'+(flex()?'_flex':'')+' config.yaml';}
+function download(text,name,type){const url=URL.createObjectURL(new Blob([text],{type})), a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+$('download').addEventListener('click',()=>{if(!currentErrors.length)download(currentYAML,'config.yaml','text/yaml');});$('copy').addEventListener('click',async()=>{if(currentErrors.length)return;try{await navigator.clipboard.writeText(currentYAML);$('copy').textContent='Copied';}catch{const range=document.createRange();range.selectNodeContents($('yaml'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);$('copy').textContent='Selected — press Ctrl/Cmd+C';}setTimeout(()=>$('copy').textContent='Copy',1800);});
+$('defaults').addEventListener('click',()=>{state.model=modelDefaults(state.model.architecture);render();});$('efficient').addEventListener('click',()=>{if(egnn()){state.model=modelDefaults(state.model.architecture,true);render();}});$('reset').addEventListener('click',()=>{state=initial();render();});$('save-json').addEventListener('click',()=>download(JSON.stringify(effective(),null,2)+'\n','config.json','application/json'));
+$('load-json').addEventListener('change',async ev=>{try{const f=ev.target.files[0];if(!f)return;const incoming=JSON.parse(await f.text());assertSafe(incoming);if(!incoming||!has(archNames,incoming.model?.architecture))throw Error('Choose a JSON configuration with a built-in architecture.');if(!['numpy','numpy_folder','charmmmndo97mts'].includes(incoming.adapter))throw Error('Unsupported adapter.');const base=initial();base.model=modelDefaults(incoming.model.architecture);base.losses={};if(incoming.adapter==='numpy'||incoming.adapter==='numpy_folder'){incoming.adapter_kwargs=migrateUnits(incoming.adapter_kwargs||{});}state=merge(base,incoming);if(incoming.adapter==='numpy')state.adapter='numpy_folder';if(!flex()||!numpy()){if(state.adapter_kwargs.max_mm===null)state.adapter_kwargs.max_mm=5000;}render();}catch(e){$('messages').prepend(node('div','error','Cannot load JSON: '+e.message));}finally{ev.target.value='';}});
+render();
+
+</script>
+</body></html>

@@ -1,0 +1,140 @@
+# Example only: adjust input path, species, device and loss weights for your dataset.
+# This uses the efficient E-GNN preset; use the architecture shortcut to select another model.
+adapter: numpy_folder
+input: ./dataset/*.npz
+adapter_kwargs:
+  energy_mode: diff_demean
+  energy_unit: ev
+  gradient_unit: ev/angstrom
+  coordinate_unit: angstrom
+  input_gradient_type: gradient
+  flex: true
+  max_mm: null
+  energy_outlier: false
+  de_outlier: false
+  grad_outlier: false
+  workers: 1
+  write_summary: true
+  max_qm: null
+model:
+  architecture: egnn_flex
+  validate_inputs: true
+  descriptor:
+    Cs: 64
+    Cv: 16
+    n_layers: 3
+    rc: 6.0
+    kmax: 0
+    n_rbf: 24
+    radial_basis: gaussian
+    rbf_gamma: null
+    msg_hidden:
+    - 128
+    - 128
+    upd_hidden:
+    - 128
+    - 128
+    act: tanh
+    factorized_messages: true
+    shared_message_mlp: true
+    smooth_message_cutoff: true
+  esp:
+    use_phi: true
+    use_E: true
+    inject_E_into_v: true
+    add_E_norm_to_s: true
+    Cs_phi: 16
+    phi_hidden:
+    - 32
+    - 32
+    E_gate_hidden:
+    - 32
+    - 32
+  local_mm:
+    enabled: true
+    mode: radial
+    rc: 4.5
+    n_rbf: 16
+    radial_basis: gaussian
+    rbf_gamma: null
+    charge_channels: signed
+    hidden:
+    - 64
+    use_scalar: true
+    use_vector: true
+  field_gradient:
+    enabled: false
+    hidden:
+    - 32
+    use_vector: true
+    scale: 1.0
+    electric_scale: 1.0
+    min_distance: 0.0001
+  fitting_net:
+    neuron:
+    - 128
+    - 128
+    - 128
+    extra_invariants:
+      use_v_norm: true
+      use_v_sum_norm: false
+      use_v2: false
+    extra_esp_features:
+      add_phi_feat: false
+      add_E_norm: false
+      add_vsum_dot_Ehat: false
+trainer:
+  # Optional restart (use a new out_dir; see docs/RESTART.md):
+  # resume_from: runs/previous/last.pt
+  # pretrained_from: runs/previous/ckpt.pt
+  out_dir: runs/egnn_flex
+  device: cuda
+  seed: 42
+  epochs: 500
+  batch_size: 16
+  num_workers: 0
+  val_fraction: 0.2
+  test_fraction: 0.1
+  species:
+  - 1
+  - 6
+  - 7
+  - 8
+  - 15
+  - 16
+  energy_stats_scope: train
+  mm_equal_frame_weight: true
+  qm_equal_frame_weight: false
+  rot_aug: false
+  center: true
+  amp: 'off'
+  print_units: kcal/mol
+  print_detail: short
+  print_every: 1
+  early_stop_patience: 20
+  export_script: false
+  max_qm_atoms_per_batch: 3000
+  max_qq_pairs_per_batch: 100000
+  max_qmmm_pairs_per_batch: 5000000
+optim:
+  lr: 0.0005
+  schedule: plateau
+  plateau:
+    factor: 0.5
+    patience: 10
+    min_lr: 1.0e-06
+losses:
+  energy:
+    type: mse
+    weight: 1.0
+  qm_dgrad:
+    type: mse
+    weight: 1.0
+  mm_espgrad_d:
+    type: mse
+    weight: 1.0
+weighting:
+  uncertainty: false
+weight_schedule:
+  w_ene: 1.0
+  w_grad_max: 100.0
