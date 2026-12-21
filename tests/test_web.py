@@ -106,8 +106,11 @@ def main():
         page.locator('[id="adapter_kwargs.energy_mode"]').select_option('diff_zscore')
         for sched in ('plateau','exponential','mixed','onecycle','warmup_cosine','exponential_restart','none'):
             page.locator('[id="optim.schedule"]').select_option(sched);check()
-        page.locator('[id="optim.schedule"]').select_option('exponential_restart')
-        page.locator('[id="optim.exponential_restart.restart_lr"]').fill('0.0004')
+            page.locator('[id="optim.schedule"]').select_option('exponential_restart')
+            restart_lr = page.locator('[id="optim.exponential_restart.restart_lr"]')
+            if not restart_lr.is_visible():
+                restart_lr.locator('xpath=ancestor::details[1]/summary').click()
+            restart_lr.fill('0.0004')
         page.locator('[id="optim.exponential_restart.patience"]').fill('12')
         cfg,_=check()
         assert cfg['optim']['exponential_restart']['restart_lr']==.0004
