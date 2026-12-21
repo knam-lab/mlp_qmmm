@@ -38,7 +38,7 @@ high | high_demean | low | low_demean
 
 flex = False
 max_qm = 500       used only when flex=True; None disables QM padding
-max_mm = 5000      None disables MM padding in flex mode
+max_mm = 5000      None defers MM padding to collation
 
 input_units = "ev"  # legacy fallback
 energy_unit = None      # override legacy energy unit
@@ -79,7 +79,7 @@ progress_every = 50
 ## Notes
 
 * path may be a glob, a sequence, or a folder of .npz files.
-* MM uses the MNDO-style representation; max_mm=None disables padding in flex mode.
+* MM uses the MNDO-style representation; max_mm=None defers padding to collation.
 * N_mm may vary between frames; N_mm=0 gives zero MM arrays with mm_type=0.
 * flex enables heterogeneous QM sizes; padding is independently configurable.
 * flex=False keeps QM unpadded and requires a consistent QM shape.
@@ -125,12 +125,13 @@ from mlp_qmmm.a_input_types.utils import (
 # NumPy input schema coming from .npz files
 # -----------------------------------------------------------------------------
 
-NUMPY_INPUT_KEYS = (
+PROVENANCE = ("window_id","trajectory_id","frame_id","md_step","time_ps","source_method","model_id","formal_charge","multiplicity","system_id")
+NUMPY_INPUT_KEYS = PROVENANCE + (
     "E_low", "E_high", "N_qm", "N_mm",
     "qm_idx", "qm_Z", "qm_Q", "qm_type", "qm_coords",
     "qm_grad_low", "qm_grad_high",
     "mm_idx", "mm_type", "mm_Q", "mm_coords",
-    "mm_grad_low", "mm_grad_high",
+    "mm_grad_low", "mm_grad_high", "mm_esp",
 )
 
 
@@ -271,6 +272,9 @@ def _normalize_frame(frame: Dict[str, np.ndarray], *, input_units: str = "ev",
     _normalize_scalar_energy(out, "E_low", factor)
     _normalize_scalar_energy(out, "E_high", factor)
 
+    if "mm_esp" in out:
+        # Raw scalar ESP uses the energy unit per elementary charge.
+        out["mm_esp"] = (np.asarray(out["mm_esp"], dtype=np.float64) * factor).astype(np.float32)
     for key in ("N_qm", "N_mm"):
         if key in out:
             out[key] = np.asarray([_scalar_count(out[key], key)],dtype=np.int32,)
@@ -313,9 +317,9 @@ def _load_frames(files: Sequence[str],*,workers: int,mp_chunk: int,units: Dict[s
             _, frame = _load_one((fp, units))
             results[fp] = frame
 
-            if verbose and (i % progress_every == 0 or i == len(files)):
+            if i==1 or i % progress_every == 0 or i == len(files):
                 print(f"[parse] loaded {i}/{len(files)} files | "
-                    f"elapsed {time.time() - t0:.1f}s")
+                    f"elapsed {time.time() - t0:.1f}s",flush=True)
     else:
         with ProcessPoolExecutor(max_workers=workers) as ex:
             for start in range(0, len(files), mp_chunk * workers):
@@ -324,10 +328,10 @@ def _load_frames(files: Sequence[str],*,workers: int,mp_chunk: int,units: Dict[s
                 for fut in as_completed(futs):
                     fp, frame = fut.result()
                     results[fp] = frame
-                if verbose:
-                    done = min(start + len(batch), len(files))
+                done = min(start + len(batch), len(files))
+                if start==0 or done==len(files) or done//progress_every!=start//progress_every:
                     print(f"[parse] loaded {done}/{len(files)} files | "
-                          f"elapsed {time.time() - t0:.1f}s")
+                          f"elapsed {time.time() - t0:.1f}s",flush=True)
 
     return [results[fp] for fp in files]
 
@@ -389,7 +393,7 @@ def _require_3d(arr: np.ndarray, key: str) -> None:
 def _check_region_arrays(frame: Dict[str, np.ndarray],*,region: str,n_real: int,allow_padded: bool,) -> None:
     one_d = (("qm_idx", "qm_Z", "qm_Q", "qm_type")
         if region == "qm"
-        else ("mm_idx", "mm_Q", "mm_type"))
+        else ("mm_idx", "mm_Q", "mm_type", "mm_esp"))
     three_d = (("qm_coords", "qm_grad_low", "qm_grad_high")
         if region == "qm"
         else ("mm_coords", "mm_grad_low", "mm_grad_high"))
@@ -452,8 +456,6 @@ def _pad_3d(frame: Dict[str, np.ndarray],key: str,n_real: int,length: int,) -> n
 
 def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: Optional[int],max_mm: Optional[int],qm_grad_keys: Sequence[str],
                         mm_grad_keys: Sequence[str],mm_charge_zero_eps: float,esp_eps: float = 1e-12,) -> Dict[str, np.ndarray]:
-    if max_mm is None and not flex:
-        raise ValueError("max_mm=None requires flex=True")
     if max_mm is not None and max_mm < 0:
         raise ValueError("max_mm must be >= 0 or None")
     if flex and max_qm is not None and max_qm <= 0:
@@ -526,6 +528,9 @@ def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: Option
     out["mm_Q"] = _pad_1d(frame, "mm_Q", n_mm, max_mm, np.float32)
     out["mm_coords"] = _pad_3d(frame, "mm_coords", n_mm, max_mm)
 
+    if "mm_esp" in frame or n_mm == 0:
+        out["mm_esp"] = _pad_1d(frame, "mm_esp", n_mm, max_mm, np.float32)
+
     if "mm_type" in frame:
         out["mm_type"] = _pad_1d(frame, "mm_type", n_mm, max_mm, np.float32)
     else:
@@ -559,6 +564,9 @@ def _canonicalize_frame(frame: Dict[str, np.ndarray],*,flex: bool,max_qm: Option
     if "mm_grad_high" in out:
         out["mm_espgrad_high"] = (out["mm_grad_high"].astype(np.float64)*invq[:, None]).astype(np.float32, copy=False)
 
+    for name in PROVENANCE:
+        if name in frame:
+            out[name]=np.asarray(str(frame[name].item()))
     out["__file__"] = frame["__file__"]
     return out
 
@@ -677,8 +685,6 @@ def iter_numpy_frames(
     factor, ffactor, coord_factor = _unit_factors(units)
     if workers < 1 or mp_chunk < 1 or progress_every < 1:
         raise ValueError("workers, mp_chunk and progress_every must be positive")
-    if max_mm is None and not flex:
-        raise ValueError("max_mm=None requires flex=True")
     if max_mm is not None and max_mm < 0:
         raise ValueError("max_mm must be >= 0 or None")
     if flex and max_qm is not None and max_qm <= 0:
@@ -764,10 +770,7 @@ def iter_numpy_frames(
     ]
 
     if not kept_frames:
-        kept_frames = all_frames
-        if verbose:
-            print("[parse] outlier filter(s) would drop all frames -> "
-                "disabled for this dataset.")
+        raise ValueError("Filters removed every frame. Inspect labels and fence settings.")
 
     stats = compute_energy_stats(kept_frames)
     add_training_targets(
@@ -790,6 +793,7 @@ def iter_numpy_frames(
             "adapter": "numpy",
             "timestamp": float(time.time()),
             "files": len(files),
+            "excluded_files":[str(fp) for fp,ok in zip(files,keep) if not ok],
             "counts": {
                 "total_frames": int(len(all_frames)),
                 "kept_frames": int(len(kept_frames)),

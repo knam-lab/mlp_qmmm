@@ -49,7 +49,7 @@ storage:
   shard_frames: 256
   cache_dir: null
 model:
-  architecture: egnn_flex
+  architecture: eie-egnn-flex
   validate_inputs: true
   descriptor:
     Cs: 64
@@ -116,12 +116,13 @@ model:
       add_E_norm: false
       add_vsum_dot_Ehat: false
 trainer:
+  mode: trainer-flex
   out_dir: runs/multisystem
   device: cuda
   seed: 42
   epochs: 500
   batch_size: 16
-  num_workers: 2
+  num_workers: 0
   val_fraction: 0.2
   test_fraction: 0.1
   energy_stats_scope: train

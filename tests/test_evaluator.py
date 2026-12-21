@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def main():
     torch.set_num_threads(1)
     with tempfile.TemporaryDirectory() as tmp:
-        for arch in ('dpmm','egnn','dpmm_flex','egnn_flex'):
+        for arch in ('dpmm','eie-egnn','dpmm-flex','eie-egnn-flex','eie-egnn-v04','eie-egnn-v04-flex'):
             d=Path(tmp)/arch
             subprocess.run([sys.executable,str(ROOT/'examples/make_demo.py'),'--architecture',arch,'--directory',str(d)],check=True,stdout=subprocess.DEVNULL)
             cfg=yaml.safe_load((d/'config.yaml').read_text());cfg['adapter_kwargs']['energy_mode']='diff_zscore';(d/'config.yaml').write_text(yaml.safe_dump(cfg))
@@ -24,7 +24,7 @@ def main():
             for r,s in zip(res['metrics'],alt['metrics']):
                 if r['RMSE'] is not None: assert np.isclose(r['RMSE'],s['RMSE'],rtol=5e-5,atol=1e-6)
             ext=run({**base,'output_dir':str(d/'external_eval'),'dataset':{'source':'external','path':cfg['input'][:3]},'symmetry':{'enabled':False}});assert ext['frames']==3
-            if not arch.endswith('_flex'):
+            if not arch.endswith('-flex'):
                 script=run({**base,'output_dir':str(d/'script_eval'),'model_source':'torchscript','symmetry':{'enabled':False}})
                 for r,s in zip(res['metrics'],script['metrics']):
                     if r['RMSE'] is not None:assert np.isclose(r['RMSE'],s['RMSE'],rtol=5e-5,atol=1e-6)

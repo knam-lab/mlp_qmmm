@@ -1,6 +1,6 @@
-# Multisystem training (v0.3)
+# Multisystem training 
 
-The new data path is shared by the four models. Existing YAMLs without any of
+The new data path is shared by all six selections. Existing YAMLs without any of
 `datasets`, `energy_normalization`, `outlier_detection`, `split`, `sampling`, or
 `storage` retain the legacy reader and normalization. Named sources currently
 use the NumPy adapter. CHARMM-only legacy training remains supported unchanged.
@@ -10,7 +10,7 @@ No neural-network forward signature is changed.
 
 Copy `examples/trainer_multisystem.yaml`, set the source paths and verify the
 raw units/signs, then run `mlp-qmmm config.yaml --strict-schema --check-config`
-and `mlp-qmmm config.yaml`. Use `egnn_flex` or `dpmm_flex` for differing QM
+and `mlp-qmmm config.yaml`. Use `eie-egnn-flex` or `dpmm-flex` for differing QM
 species order or size; static models still require one QM species ordering.
 The full example uses direct high-level labels, one reference Hamiltonian,
 and atomic-reference offsets. To learn delta labels use `energy_mode: diff`;
@@ -110,7 +110,7 @@ force_eV_A = -norm['scale_eV'] * model_gradient
 ```
 
 The exported neural module predicts residual energy, not the restored absolute
-energy. GENESIS/CHARMM deployment bridges were not modified. The legacy bridge
+energy. The legacy bridge
 metadata export rejects nontrivial new reference schemes. Link-force
 redistribution remains the MD engine's responsibility.
 

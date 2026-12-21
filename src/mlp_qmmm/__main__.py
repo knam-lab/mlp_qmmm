@@ -7,7 +7,15 @@ from pathlib import Path
 import yaml
 
 
-def main():
+def main(trainer_mode=None):
+    import sys
+    if trainer_mode is None and len(sys.argv)>1 and not sys.argv[1].startswith("-"):
+        from .api import COMMANDS,cli
+        if sys.argv[1] in COMMANDS or sys.argv[1]=="actions":
+            if sys.argv[1]=="actions":
+                print(json.dumps(sorted(COMMANDS)))
+                return
+            return cli()
     parser = argparse.ArgumentParser(description="MLP-QMMM training and configuration")
     parser.add_argument("config", type=Path, nargs="?", help="YAML training configuration")
     parser.add_argument("--layout", choices=["static", "flex"], help="Required only for custom architecture without known layout")
@@ -22,9 +30,18 @@ def main():
         cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
         if not isinstance(cfg, dict) or not isinstance(cfg.get("model"), dict):
             raise ValueError("YAML must contain a model mapping")
+        if trainer_mode:
+            trainer = cfg.setdefault("trainer", {})
+            if not isinstance(trainer,dict):
+                raise ValueError("trainer must be a mapping")
+            mode=trainer.get("mode",trainer_mode)
+            if ("trainer-staticv4" if mode=="trainer0-staticv4" else mode) != trainer_mode:
+                raise ValueError("Trainer command conflicts with trainer.mode")
+            trainer["mode"] = trainer_mode
         if args.strict_schema:
             validate_config("trainer", cfg)
-        from .core.contracts import MODELS
+        from .core.contracts import MODELS, migrate_model
+        migrate_model(cfg["model"])
         from ._training.config import resolve_config
         m = cfg["model"]
         arch = str(m.get("architecture", "")).lower()

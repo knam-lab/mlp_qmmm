@@ -1,6 +1,6 @@
-# Efficient EIE-GNN (static and flexible)
+# Efficient EIEIE-EGNN (static and flexible)
 
-Copy `painn_mm.py` and `painn_mm_flex.py` into `src/mlp_qmmm/b_nn_types/`. The class names and model forward contracts are unchanged from the preceding versions. The modules do not import from one another. `egnn_efficient.yaml` is a model configuration fragment, not a complete trainer config. The tests use synthetic data and CPU PyTorch.
+See [v0.4](EGNN_V04.md) for split energy models. This page describes shared implementation options. The example egnn_efficient.yaml is a configuration fragment.
 
 ## Model choices
 

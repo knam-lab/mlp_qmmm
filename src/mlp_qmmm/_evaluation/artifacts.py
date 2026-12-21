@@ -46,7 +46,10 @@ def load_run(c):
     else: path=paths['best_checkpoint' if source=='checkpoint' else source]
     if path is None or not path.is_file(): raise FileNotFoundError(f'Model artifact unavailable: {source} ({path})')
     ckpt={}
-    if source=='torchscript': model=torch.jit.load(str(path),map_location=device)
+    if source=='torchscript':
+        model=torch.jit.load(str(path),map_location=device)
+        if getattr(model,'physical_md_export',False):
+            raise ValueError('model_md.pt is already in physical units; use model_script.pt for normalized evaluation to avoid double scaling')
     else:
         obj=torch.load(path,map_location='cpu',weights_only=True)
         if source=='checkpoint':
@@ -61,6 +64,8 @@ def load_run(c):
             m=cfg.get('model',{}); tc=cfg.get('trainer',{})
         else: state=obj
         if not m: raise ValueError('State dictionary requires saved model configuration')
+        from mlp_qmmm.core.contracts import migrate_model
+        migrate_model(m)
         arch=m.get('architecture'); builtin=MODELS.get(arch) or next((v for v in MODELS.values() if v[1]==m.get('class')),None)
         if builtin:
             mod,cls,packed=builtin

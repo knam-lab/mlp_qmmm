@@ -2,29 +2,31 @@
 
 ## Installation
 
-Copy `trainer_utils.py`, `b_training.py`, and `b_training_flex.py` to `src/mlp_qmmm/` in the existing package. They depend on the previously updated `a_input_types/utils.py`, the NumPy and CHARMM adapters, and the four updated model modules. Python 3.10+, NumPy, PyYAML, PyTorch 2.3+ (tested CPU PyTorch 2.10). No Rich/tqdm or graph framework dependency.
+Install from the package root with `python -m pip install -e .`. See [v0.4 options](TRAINERS_V04.md) for spatial weighting. The commands below use the legacy examples.
 
 ```bash
-python -m mlp_qmmm.b_training trainer_static.yaml --check-config
-python -m mlp_qmmm.b_training trainer_static.yaml
-python -m mlp_qmmm.b_training_flex trainer_flex.yaml --check-config
-python -m mlp_qmmm.b_training_flex trainer_flex.yaml
+python -m mlp_qmmm.b_training examples/trainer_static.yaml --check-config
+python -m mlp_qmmm.b_training examples/trainer_static.yaml
+python -m mlp_qmmm.b_training_flex examples/trainer_flex.yaml --check-config
+python -m mlp_qmmm.b_training_flex examples/trainer_flex.yaml
 ```
 
-`--check-config` checks configuration-level rules and prints the resolved trainer config. It does not load frames or instantiate the model. Adapter and model-specific checks run during training. The examples are new-training presets, not accuracy-validated hyperparameters. Edit input paths, species, device, targets, and output directory before running. To use DP-MM, replace the example model block with `architecture: dpmm` or `architecture: dpmm_flex` (the model's own defaults then apply).
+`--check-config` checks configuration-level rules and prints the resolved trainer config. It does not load frames or instantiate the model. Adapter and model-specific checks run during training. The examples are new-training presets, not accuracy-validated hyperparameters. Edit input paths, species, device, targets, and output directory before running. To use DP-MM, replace the example model block with `architecture: dpmm` or `architecture: dpmm-flex` (the model's own defaults then apply).
 
 ## Model selection
 
 | `model.architecture` | Trainer | Class |
 |---|---|---|
 | dpmm | static | DeepPotMM |
-| egnn | static | PAiNNMMEquivariant |
-| dpmm_flex | flexible | DeepPotMMFlex |
-| egnn_flex | flexible | PAiNNMMEquivariantFlex |
+| eie-egnn | static | EIEGNNEquivariant |
+| dpmm-flex | flexible | DeepPotMMFlex |
+| eie-egnn-flex | flexible | EIEGNNEquivariantFlex |
+| eie-egnn-v04 | static | EIEGNNEquivariant with split energy |
+| eie-egnn-v04-flex | flexible | EIEGNNEquivariantFlex with split energy |
 
 The old `model.module`, `model.class`, `model.inputs` form still works. A shortcut supplies those values when omitted. The built-in forward signatures are checked. To add a new architecture, use an explicit import path or add an entry to `MODELS` if it follows a compatible forward contract.
 
-`trainer.species` optionally supplies an ordered vocabulary of atomic numbers. Otherwise the full dataset determines a sorted vocabulary. Explicit `n_types` values must agree and cover the vocabulary; if omitted, capacity defaults to max(6, vocabulary length), preserving the old six-channel default. Unobserved configured species receive no direct supervision. Reuse the same species order when loading existing checkpoints.
+`trainer.species` optionally supplies an ordered vocabulary of atomic numbers. Otherwise the full dataset determines a sorted vocabulary. Explicit `n_types` values must agree and cover the vocabulary; if omitted, the v0.4 split EIE-EGNN uses the vocabulary length and the other models default to max(6, vocabulary length), preserving the old six-channel default. Unobserved configured species receive no direct supervision. Reuse the same species order when loading existing checkpoints.
 
 ## Data and batching
 
@@ -48,19 +50,4 @@ Adam, MSE/MAE/SmoothL1, uncertainty weighting, LR-dependent loss groups, plateau
 
 Progress is a live batch bar on a terminal, with plain epoch tables and file logs in noninteractive HPC jobs. `print_every`, `progress_every`, `live_progress`, `print_keys`, `print_detail`, `print_units`, `save_progress`, and `progress_txt` control output. A progress log has no ANSI escape codes. CPU tensors are loaded and collated once per batch, then transferred; gradient metric accumulators stay on-device until epoch end. Rotation augmentation defaults to true for old configs; the efficient example disables it because the built-in models are invariant/equivariant (still useful as a diagnostic).
 
-Best checkpoint (`ckpt.pt` by default, or `save_path`) includes model, optimizer, scheduler, scaler, uncertainty parameters, energy normalization, config and split indices. `last.pt` is optional (`save_last`). Test reloads the best model, its uncertainty state and evaluation LR. Full exact interrupted-training resume is not implemented. Use a fresh output directory or explicitly set overwrite=true; do not overwrite data you intend to retain. Checkpoints are written atomically. Existing static `model_state.pt`, `model_script.pt`, `model_io.json`, `test_data.npz`, `test_metrics.json`, `training_summary.json`, and CSV outputs remain; flexible NPZ has packed arrays and graph pointers and requires a packed-aware reader. Flexible script export is disabled by default. Static script export was smoke-tested; flexible TorchScript and the old c_testing/MD interfaces are not yet verified. `save_last: false` avoids saving a potentially large last checkpoint each epoch.
-
-AMP uses actual CUDA autocast and FP16 scaling; default off. It has not been tested on GPU and may be numerically unsuitable for energy-derivative losses. DataParallel is explicitly rejected; one GPU per process only, no DDP. No cached connectivity, custom CUDA kernels, gradient accumulation, distributed training, full resume, or group-aware splitting yet. All parsed frames remain in host memory. Do not load untrusted custom model modules.
-
-## Future YAML GUI
-
-`trainer_config_schema.json` is a Draft 2020-12 JSON Schema with trainer defaults, architecture-dependent model fields, adapter options and loss specifications. It is an extensible UI starting point, not a complete runtime validator. The future web program should display relevant sections for the selected architecture/adapter, collect input values, validate JSON and cross-field conditions, and generate plain YAML. Use `--check-config` on the training host and inspect the resolved configuration. The accompanying `web/` directory now implements a client-side schema-driven configuration generator; see `web/README.md`. No upload of private simulation data is needed to generate configuration.
-
-## Verification
-
-`python test_trainers.py` from a Python environment with this package runs synthetic CPU regression checks: Cartesian masks, packed empty MM reductions, pooled RMSE, energy scaling; all four architectures with four scheduler modes and gradient-based training; flexible batch budgets; uncertainty state/checkpoint restore; static TorchScript; rotated validation/test; high-only and low-only labels; goal stop; optional test fraction; output overwrite guard; NumPy and CHARMM adapter integration. Tests here used the actual updated model and adapter files inside a temporary package with a minimal registry substituting for the original a_parser (which was not mounted as a file). Production data, actual installed package registry, CUDA/AMP and downstream deployment remain unverified.
-
-
-## Scoped module organization (v0.2)
-
-The former `trainer_utils.py` implementation is now organized under `core/` and `_training/`. Existing imports remain compatibility exports. New completed runs include `run_manifest.json` for evaluator artifact discovery; see [workflow contract](WORKFLOW.md).
+See [restart and transfer](RESTART.md) for checkpoint state, training modes and adapter options.

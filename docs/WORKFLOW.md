@@ -3,7 +3,7 @@
 ## Ownership
 
 - `a_input_types/`: data format, units conversion, raw labels, padding and parsing. No trainer or evaluator imports.
-- `b_nn_types/`: architecture and energy derivatives. Four self-contained files, no trainer, tester or GUI imports.
+- `b_nn_types/`: architecture and energy derivatives. Six architecture selections, no trainer, tester or GUI imports.
 - `core/`: model registry and target names (`contracts`), canonical frames and collation (`data`), centering/rotation and device movement (`geometry`), masks/units/reductions (`metrics`), JSON/YAML/NPZ and weights I/O (`artifacts`, `archive`), run manifest (`manifest`), schemas (`schema`). No training or evaluation implementation imports.
 - `_training/`: runtime configuration, species capacity and train-only normalization, train/validation/test splits, batch budgets, differentiable objective and metric accumulation, optimizer and scheduler, checkpointing, terminal progress, orchestration. `b_training.py` and `b_training_flex.py` select the layout only.
 - `_evaluation/`: testing config, loading run/checkpoint, saved/external datasets, physical-unit restoration, inference, symmetry and timing diagnostics, scientific plots/exports. It never imports `trainer_utils` or `_training`. It does not update model weights.

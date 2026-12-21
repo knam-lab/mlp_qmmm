@@ -11,10 +11,12 @@ FLEX_INPUTS = STATIC_INPUTS + ("qm_batch", "mm_batch", "num_graphs")
 
 
 MODELS = {
+    "eie-egnn-v04": ("eie_egnn", "EIEGNNEquivariant", False),
+    "eie-egnn-v04-flex": ("eie_egnn_flex", "EIEGNNEquivariantFlex", True),
     "dpmm": ("dp_qmmm_implicit", "DeepPotMM", False),
-    "egnn": ("painn_mm", "PAiNNMMEquivariant", False),
-    "dpmm_flex": ("dpmm_flex", "DeepPotMMFlex", True),
-    "egnn_flex": ("painn_mm_flex", "PAiNNMMEquivariantFlex", True),
+    "eie-egnn": ("eie_egnn", "EIEGNNEquivariant", False),
+    "dpmm-flex": ("dpmm_flex", "DeepPotMMFlex", True),
+    "eie-egnn-flex": ("eie_egnn_flex", "EIEGNNEquivariantFlex", True),
 }
 
 
@@ -68,3 +70,12 @@ def region_key(key: str) -> str | None:
     if key.startswith("mm_"):
         return "mm"
     return None
+
+ARCH_ALIASES = {'dpmm_flex': 'dpmm-flex', 'egnn': 'eie-egnn', 'egnn_flex': 'eie-egnn-flex', 'egnn_v04': 'eie-egnn-v04', 'egnn_v04_flex': 'eie-egnn-v04-flex'}
+def migrate_model(m):
+    if "architecture" in m:
+        m["architecture"]=ARCH_ALIASES.get(m["architecture"],m["architecture"])
+    if m.get("class") in ("PAiNNMMEquivariant","PAiNNMMEquivariantFlex"):
+        m["class"]=m["class"].replace("PAiNNMM","EIEGNN")
+        if "module" in m:
+            m["module"]=m["module"].replace("b_nn_types.painn_mm","b_nn_types.eie_egnn")
