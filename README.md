@@ -1,9 +1,3 @@
-# MLP-QMMM 0.4.2.post1
-
- 
-See [the workflow guide](docs/AGENT_WORKFLOW.md) for the NPZ commands, ensemble workflow and independent screening. Run `bash examples/agent_demo.sh` after installation for a CPU smoke test.
-
-Environment-Integrated Embedding (EIE) for QM/MM energies and their derivatives. Models, data adapters, training, evaluation and optional simulation interfaces are separate. The training workflow requires no MD engine.
 
 ## Quick start
 
@@ -37,10 +31,3 @@ The original EIEGNNEquivariant implementation and original trainer are available
 - [Evaluation](docs/TESTING.md) and [module boundaries](docs/WORKFLOW.md)
 
 The evaluation studio is web/testing/standalone.html. Use the evaluation extra for plots. Rebuild both studios using `python tools/build_web.py`. Run regression checks using `python tools/check.py`. Browser checks additionally require Playwright and Chromium. Verify signed derivatives, energy references and short independent trajectories before relying on an exported potential.
-
-### New optional LR restart schedule
-
-Version 0.4.2.post1 adds `optim.schedule: exponential_restart`, an exponential
-decay schedule with a configurable validation-BEST stagnation trigger. See
-[LR restart settings](docs/RESTART.md#exponential-decay-with-validation-triggered-lr-restarts-042post1).
-The option is included in the training Web Studio and strict JSON Schema.
