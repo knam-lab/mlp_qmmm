@@ -107,6 +107,7 @@ def main():
         for sched in ('plateau','exponential','mixed','onecycle','warmup_cosine','exponential_restart','none'):
             page.locator('[id="optim.schedule"]').select_option(sched);check()
         page.locator('[id="optim.schedule"]').select_option('exponential_restart')
+        page.locator('#optim-fields details').filter(has_text='Exponential restart').locator('summary').click()
         page.locator('[id="optim.exponential_restart.restart_lr"]').fill('0.0004')
         page.locator('[id="optim.exponential_restart.patience"]').fill('12')
         cfg,_=check()
