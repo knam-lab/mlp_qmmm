@@ -1,0 +1,14 @@
+# Illustrative numeric limits only. Set before evaluating the held-out data.
+input: 'reference_data/validation/*.npz'
+run_dir: directory2_1/training
+device: cpu
+script_parity: true
+steps: [0.01, 0.003, 0.001]
+limits:
+  energy_rmse: 0.09
+  qm_component_rmse: 0.09
+  qm_max: 0.5
+  symmetry_error: 0.001
+  fd_error: 0.005
+  script_energy_error: 0.0001
+  script_gradient_error: 0.0001

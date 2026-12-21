@@ -22,9 +22,13 @@ def outputs():
         if kind=='training':
             preset=yaml.safe_load((ROOT/'examples/egnn_efficient.yaml').read_text())['model']
             schema_js+='window.EFFICIENT_MODEL = '+json.dumps(preset,indent=2)+';\n'
+            recommended={name:yaml.safe_load((ROOT/'examples'/filename).read_text()) for name,filename in (('egnn_v04','trainer_eie-egnn-v04.yaml'),('egnn','trainer_eie-egnn.yaml'),('dpmm','trainer_dpmm.yaml'))}
+            schema_js+='window.RECOMMENDED_PRESETS = '+json.dumps(recommended,indent=2)+';\n'
         h=(source/'index.html').read_text(encoding='utf-8')
         css=(source/'style.css').read_text(encoding='utf-8')
         app=(source/'app.js').read_text(encoding='utf-8')
+        if kind=="training":
+            app=app.replace('/* workflow */',(source/'workflow.js').read_text())
         stand=h.replace('<link rel="stylesheet" href="style.css">','<style>\n'+css+'\n</style>')
         for name in ('schema-data.js','app.js'):
             for attr in (' defer',''):

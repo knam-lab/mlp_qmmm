@@ -15,6 +15,9 @@ import random
 import torch
 
 
+from .lr_restart import DEFAULTS as RESTART_DEFAULTS, resolve_restart_options
+
+
 def config_defaults(flex: bool) -> dict:
     return {
         "trainer": {
@@ -38,6 +41,7 @@ def config_defaults(flex: bool) -> dict:
         "optim": {"lr": 5e-4, "weight_decay": 0., "schedule": "plateau",
                   "plateau": {"factor": .5, "patience": 10, "min_lr": 1e-6, "threshold": 1e-4},
                   "exponential": {"factor": .99, "min_lr": 1e-6},
+                  "exponential_restart": dict(RESTART_DEFAULTS),
                   "mixed": {"exp_factor": .99, "min_lr": 1e-6, "patience": 8,
                             "threshold": 1e-4, "plat_factor": .5, "cooldown": 0}},
         "weighting": {"uncertainty": True},
@@ -67,6 +71,29 @@ def resolve_config(user_cfg: dict, flex: bool) -> dict:
         if not isinstance(cfg[k], dict):
             raise ValueError(f"{k} must be a mapping")
     t, m, a, o = (cfg[k] for k in ("trainer", "model", "adapter_kwargs", "optim"))
+    from mlp_qmmm.core.contracts import migrate_model
+    migrate_model(m)
+    if t.get("cleanup_only"):
+        if t.get("resume_from") or t.get("pretrained_from") or t.get("overwrite"):
+            raise ValueError("Cleanup requires a fresh output directory")
+        a.pop("exit_after_parse",None)
+        a.pop("save_numpy",None)
+        t["device"]="cpu"
+        t["amp"]="off"
+    if t.get("source_format","checkpoint") not in ("checkpoint","script"):
+        raise ValueError("Unknown source format")
+    if t.get("finetuner","full") not in ("full","head","lora","qlora"):
+        raise ValueError("Invalid finetuner")
+    if (t.get("finetuner","full")!="full" or t.get("preserve_split")) and not (t["resume_from"] or t["pretrained_from"]):
+        raise ValueError("Select a pretrained source for transfer")
+    if type(t.get("rank",8)) is not int or t.get("rank",8)<1 or not 0<float(t.get("alpha",16))<math.inf:
+        raise ValueError("Require positive rank and alpha")
+    if o.get("algorithm","adam") not in ("adam","adamw"):
+        raise ValueError("Choose adam or adamw")
+    if o.get("schedule")=="warmup_cosine" and not (0<int(o.get("warmup_epochs",5))<int(t["epochs"]) and 0<=o.get("min_lr",1e-6)<o["lr"]):
+        raise ValueError("Check warmup_epochs, epochs and min_lr")
+    from .spatial import validate
+    validate(t,flex,cfg["weighting"].get("uncertainty",False))
     for key in ("resume_from", "pretrained_from"):
         if t[key] is not None and (not isinstance(t[key], str) or not t[key].strip()):
             raise ValueError(f"trainer.{key} must be a nonempty path or null")
@@ -81,6 +108,14 @@ def resolve_config(user_cfg: dict, flex: bool) -> dict:
         name = str(m["architecture"]).lower()
         if name not in MODELS:
             raise ValueError(f"Unknown architecture {name!r}; choose {list(MODELS)}")
+        m["architecture"] = name
+        if name.startswith(("egnn_v04","eie-egnn-v04")):
+            md = m.setdefault("md_stability", {})
+            for key in ("enabled","repulsion","quintic_cutoff","pair_readout"):
+                md.setdefault(key, True)
+            m.setdefault("descriptor", {}).setdefault("smooth_message_cutoff", True)
+            if not md["enabled"] or not md["quintic_cutoff"]:
+                raise ValueError("v0.4 requires MD conditioning and quintic cutoffs")
         module, cls, packed = MODELS[name]
         if packed != flex:
             raise ValueError(f"{name} requires the {'flexible' if packed else 'static'} trainer")
@@ -113,10 +148,12 @@ def resolve_config(user_cfg: dict, flex: bool) -> dict:
         raise ValueError("energy_stats_scope must be train or all")
     if t["amp"] not in ("off", "fp16", "bf16"):
         raise ValueError("amp must be off, fp16 or bf16")
-    if o["schedule"] not in ("plateau", "exponential", "mixed", "onecycle", "none"):
+    if o["schedule"] not in ("plateau", "exponential", "mixed", "onecycle", "none", "warmup_cosine", "exponential_restart"):
         raise ValueError("Unknown optim.schedule")
     if not math.isfinite(float(o["lr"])) or float(o["lr"]) <= 0:
         raise ValueError("optim.lr must be finite and positive")
+    if o["schedule"] == "exponential_restart":
+        o["exponential_restart"] = resolve_restart_options(o["exponential_restart"], float(o["lr"]))
     if float(t["grad_clip"]) < 0 or float(t["early_stop_min_delta"]) < 0:
         raise ValueError("grad_clip and early_stop_min_delta must be nonnegative")
     if t["print_detail"] not in ("short", "full"):
@@ -124,6 +161,8 @@ def resolve_config(user_cfg: dict, flex: bool) -> dict:
     if str(t["print_units"]).lower() not in ("ev", "kcal", "kcal/mol", "kcalmol"):
         raise ValueError("print_units must be eV or kcal/mol")
     if str(cfg["adapter"]).lower() in ("numpy", "numpy_folder"):
+        if t.get("mode","").endswith("v4"):
+            a.setdefault("max_mm", None)
         if flex:
             a.setdefault("flex", True)
             a.setdefault("max_qm", None)
@@ -136,6 +175,40 @@ def resolve_config(user_cfg: dict, flex: bool) -> dict:
         if "energy_mode" not in a:
             raise ValueError("NumPy adapter requires adapter_kwargs.energy_mode")
     a["energy_mode"] = resolve_energy_mode(a.get("energy_mode"), bool(a.get("demean", True)))
+    if int(t.get("qm_top_k",4)) < 1 or not 0 <= float(t.get("qm_tail_fraction",0)) <= 1:
+        raise ValueError("Require qm_top_k >= 1 and qm_tail_fraction in [0,1]")
+    scan_weights = [float(t.get(k,0)) for k in ("curvature_weight","repulsion_weight")]
+    if any(not math.isfinite(v) or v < 0 for v in scan_weights):
+        raise ValueError("Invalid scan weights")
+    if any(scan_weights):
+        if (m.get("architecture") != "eie-egnn-v04" or not t.get("scan_file")
+                or not a["energy_mode"].startswith("high") or not m["md_stability"]["repulsion"]):
+            raise ValueError("Reference scans require scan_file, static egnn_v04 and direct high energy with physical core")
+    stability = m.get("md_stability") or {}
+    from mlp_qmmm.b_nn_types.md_physics import validate_contacts
+    validate_contacts(stability)
+    if stability.get("stretch_pairs"):
+        from mlp_qmmm.b_nn_types.md_physics import StretchPrior
+        if not (stability.get("enabled") and stability.get("repulsion", True)
+                and m["class"] == "EIEGNNEquivariant"):
+            raise ValueError("Stretch pairs require static MD E-GNN with full nuclear repulsion")
+        StretchPrior(stability["stretch_pairs"])
+    if stability.get("enabled", False):
+        if m["class"] not in ("EIEGNNEquivariant", "EIEGNNEquivariantFlex"):
+            raise ValueError("md_stability is supported only for E-GNN architectures")
+        from mlp_qmmm.b_nn_types.md_physics import options
+        md = options(cfg)
+        if md.get("repulsion", True) and a["energy_mode"].startswith("diff"):
+            raise ValueError("Full nuclear repulsion is not appropriate for delta learning; set md_stability.repulsion=false")
+        if md.get("repulsion", True) and (cfg.get("energy_normalization", {}).get("scale", "none") != "none" or cfg.get("energy_normalization", {}).get("method") == "atomic_reference_zscore" or a["energy_mode"].endswith(("zscore", "divmean"))):
+            raise ValueError("Use unscaled (possibly demeaned) energy with the physical nuclear prior")
+        if t["amp"] != "off":
+            raise ValueError("MD stability preset requires AMP off; validate force second derivatives in FP32")
+        for key in ("energy", "qm_grad", "mm_grad"):
+            # General names or appropriate high/low/delta aliases are accepted.
+            matches = [k for k,v in cfg["losses"].items() if isinstance(v,dict) and float(v.get("weight",1))>0 and (k==key or (key=="energy" and k=="dE") or (key=="qm_grad" and k in ("qm_grad_high","qm_grad_low","qm_dgrad")) or (key=="mm_grad" and k in ("mm_grad_high","mm_grad_low","mm_dgrad","mm_espgrad","mm_esp_grad","mm_espgrad_high","mm_espgrad_low","mm_espgrad_d")))]
+            if not matches:
+                raise ValueError(f"MD stability requires positive supervision for {key}")
     for name, spec in cfg["losses"].items():
         if not isinstance(spec, dict):
             raise ValueError(f"losses.{name} must be a mapping")

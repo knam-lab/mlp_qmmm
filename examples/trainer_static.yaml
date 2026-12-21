@@ -1,5 +1,5 @@
 # Example only: adjust input path, species, device and loss weights for your dataset.
-# This uses the efficient E-GNN preset; use the architecture shortcut to select another model.
+# This uses the efficient EIE-EGNN preset; use the architecture shortcut to select another model.
 adapter: numpy_folder
 input: ./dataset/*.npz
 adapter_kwargs:
@@ -16,7 +16,7 @@ adapter_kwargs:
   workers: 1
   write_summary: true
 model:
-  architecture: egnn
+  architecture: eie-egnn
   validate_inputs: true
   descriptor:
     Cs: 64
@@ -83,6 +83,7 @@ model:
       add_E_norm: false
       add_vsum_dot_Ehat: false
 trainer:
+  mode: trainer-static
   # Optional restart (use a new out_dir; see docs/RESTART.md):
   # resume_from: runs/previous/last.pt
   # pretrained_from: runs/previous/ckpt.pt

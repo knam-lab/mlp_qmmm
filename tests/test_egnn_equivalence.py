@@ -98,8 +98,26 @@ def cutoff():
     a,b=at(3-1e-6),at(3+1e-6)
     close(a['energy'],b['energy'],1e-7,1e-8); close(a['qm_grad'],b['qm_grad'],1e-6,1e-6)
 
+def test_optional_charge_derivative():
+    model = Flex(cfg()).double()
+    sample = frames(torch.float64)
+    complete = model(*pack(sample))
+    reduced = model(*pack(sample), compute_mm_esp=False)
+    assert reduced.keys() == complete.keys() - {"mm_esp"}
+    for key in reduced:
+        torch.testing.assert_close(reduced[key], complete[key])
+    params = tuple(model.parameters())
+    def force_loss(out):
+        return sum(out[k].square().sum() for k in ("energy", "qm_grad", "mm_grad"))
+    full_grad = torch.autograd.grad(force_loss(complete), params, allow_unused=True)
+    fast_grad = torch.autograd.grad(force_loss(reduced), params, allow_unused=True)
+    for full, fast in zip(full_grad, fast_grad):
+        torch.testing.assert_close(full, fast)
+
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--baseline',type=Path); a=p.parse_args(); torch.set_num_threads(1)
+    test_optional_charge_derivative()
     base=load_baseline(a.baseline) if a.baseline else None
     print('legacy-compatible defaults FP64',compare(cfg(),torch.float64,base)); print('legacy-compatible defaults FP32',compare(cfg(),torch.float32,base))
     for fact,shared,smooth in itertools.product((False,True),repeat=3):

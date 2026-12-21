@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 # Changes that do not change the training objective or sampling.
-REPORT_KEYS = {'out_dir','save_path','progress_txt','device','epochs','overwrite',
+REPORT_KEYS = {'source_format','out_dir','save_path','progress_txt','device','epochs','overwrite',
                'resume_from','pretrained_from','print_every','print_units','print_detail',
                'print_keys','progress_every','live_progress','save_progress','save_last',
                'save_script_every','export_script','save_test_data','test_rot_eval'}
@@ -18,6 +18,8 @@ def read_checkpoint(path):
     state = torch.load(path, map_location='cpu', weights_only=True)
     if not isinstance(state, dict) or not {'model_state','cfg','energy_normalization'} <= state.keys():
         raise ValueError('Use a full training checkpoint (ckpt.pt, best.pt or last.pt), not model_state.pt or TorchScript')
+    from mlp_qmmm.core.contracts import migrate_model
+    migrate_model(state['cfg']['model'])
     return state
 
 
@@ -70,8 +72,8 @@ def validate_resume(cfg, old, flex):
             raise ValueError(f'Resume requires unchanged trainer.{k}')
     if list(prev['losses']) != list(cfg['losses']):
         raise ValueError('Resume requires unchanged loss ordering')
-    if cfg['optim']['schedule']=='onecycle' and cfg['trainer']['epochs']!=prev['trainer']['epochs']:
-        raise ValueError('OneCycle resume requires the original total epochs; use pretrained_from for a new schedule')
+    if cfg['optim']['schedule'] in ('onecycle','warmup_cosine') and cfg['trainer']['epochs']!=prev['trainer']['epochs']:
+        raise ValueError('Fixed-duration schedule resume requires the original total epochs; use pretrained_from for a new schedule')
     if int(cfg['trainer']['epochs'])<=int(old['epoch']):
         raise ValueError('trainer.epochs must exceed the checkpoint epoch (total epochs, not additional epochs)')
 

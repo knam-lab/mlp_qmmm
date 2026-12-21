@@ -1,7 +1,10 @@
 """Neural network model definitions."""
 from .dp_qmmm_implicit import DeepPotMM
-from .painn_mm import PAiNNMMEquivariant
+from .eie_egnn import EIEGNNEquivariant
 from .dpmm_flex import DeepPotMMFlex
-from .painn_mm_flex import PAiNNMMEquivariantFlex
+from .eie_egnn_flex import EIEGNNEquivariantFlex
 
-__all__ = ["DeepPotMM", "PAiNNMMEquivariant", "DeepPotMMFlex", "PAiNNMMEquivariantFlex"]
+__all__ = ["DeepPotMM", "EIEGNNEquivariant", "DeepPotMMFlex", "EIEGNNEquivariantFlex"]
+
+PAiNNMMEquivariant = EIEGNNEquivariant
+PAiNNMMEquivariantFlex = EIEGNNEquivariantFlex

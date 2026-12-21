@@ -4,6 +4,7 @@ from __future__ import annotations
 from mlp_qmmm._training.batching import BudgetBatchSampler, balanced_plan
 from mlp_qmmm.core import multisystem as multi
 from mlp_qmmm.core.normalization import fit_reference, reference_for, normalization_signature
+import json
 from tempfile import TemporaryDirectory
 from mlp_qmmm._training.config import prepare_energy, resolve_config, set_seed, split_indices
 from mlp_qmmm._training.losses import LossEngine, UncertaintyMTL
@@ -27,10 +28,12 @@ import platform
 import time
 import torch
 import yaml
+from . import transfer
 
 
 def checkpoint(model, optimizer, scheduler, scaler, mtl, cfg, epoch, monitor, val_unw, energy, split) -> dict:
-    return {"epoch": epoch, "model_state": model.state_dict(), "optimizer_state": optimizer.state_dict(),
+    return {"epoch": epoch, "model_state": transfer.merged(model),
+            "adapter_state":model.state_dict() if cfg["trainer"].get("finetuner") in ("lora","qlora") else None, "optimizer_state": optimizer.state_dict(),
             "scheduler_state": scheduler.state_dict(), "scaler_state": scaler.state_dict(),
             "mtl_state": mtl.state_dict() if mtl is not None else None,
             "cfg":cfg, "monitor":monitor, "val_unweighted": val_unw, "lr":scheduler.lr,
@@ -66,7 +69,9 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
     t["out_dir"],t["save_path"],t["device"] = str(out_dir),str(best_path),str(device)
     restart_path = Path(t["resume_from"] or t["pretrained_from"]) if (t["resume_from"] or t["pretrained_from"]) else None
     resuming = bool(t["resume_from"])
-    old = read_checkpoint(restart_path) if restart_path else None
+    old = (read_checkpoint(restart_path) if resuming else transfer.load(restart_path,t)) if restart_path else None
+    if t.get("cleanup_only") and out_dir.exists() and any(out_dir.iterdir()):
+        raise FileExistsError("Cleanup requires an empty output directory")
     if restart_path is not None:
         if out_dir.resolve()==restart_path.parent.resolve() or best_path.resolve()==restart_path.resolve():
             raise ValueError("Use a new output directory; source run is read-only")
@@ -77,7 +82,7 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
     progress_path = Path(t["progress_txt"]) if t.get("progress_txt") else out_dir/"progress.txt" if t["save_progress"] else None
     if restart_path is not None and progress_path is not None and progress_path.exists():
         raise FileExistsError("Restart progress_txt already exists; choose a new path")
-    reserved = {out_dir/name for name in ("last.pt","model_state.pt","model_script.pt","test_data.npz","model_io.json","config_used.yml","config_input.yml","energy_normalization.json","training_summary.json","split_indices.json","test_metrics.json","test_metrics_rot.json","dataset_manifest.json","filter_report.json","sampling_summary.json",MANIFEST)} | {csv_path}
+    reserved = {out_dir/name for name in ("lineage.json","epoch_metrics.jsonl","run.json","spatial_metrics.jsonl","last.pt","model_state.pt","model_script.pt","model_md.pt","model_md_io.json","test_data.npz","model_io.json","config_used.yml","config_input.yml","energy_normalization.json","training_summary.json","split_indices.json","test_metrics.json","test_metrics_rot.json","dataset_manifest.json","filter_report.json","sampling_summary.json",MANIFEST)} | {csv_path}
     def conflicts(path, candidates):
         return path.resolve() in {x.resolve() for x in candidates} or (path.parent.resolve()==out_dir.resolve() and path.match("model_script_ep*.pt"))
     if conflicts(best_path,reserved):
@@ -91,7 +96,7 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
     # Mark incomplete before changing any existing artifacts.
     write_run_manifest(out_dir, status="training", artifacts={}, layout=layout)
     if t["overwrite"]:
-        for artifact in (best_path,last_path,out_dir/"model_script.pt",out_dir/"model_state.pt",out_dir/"test_data.npz",out_dir/"test_metrics.json",out_dir/"test_metrics_rot.json",out_dir/"training_summary.json",*out_dir.glob("model_script_ep*.pt")):
+        for artifact in (best_path,last_path,out_dir/"spatial_metrics.jsonl",out_dir/"model_script.pt",out_dir/"model_md.pt",out_dir/"model_md_io.json",out_dir/"model_state.pt",out_dir/"test_data.npz",out_dir/"test_metrics.json",out_dir/"test_metrics_rot.json",out_dir/"training_summary.json",*out_dir.glob("model_script_ep*.pt")):
             artifact.unlink(missing_ok=True)
     wall = time.time()
     cache_parent=cfg.get("storage",{}).get("cache_dir")
@@ -111,12 +116,32 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
             write_json(out_dir/"filter_report.json",filter_report)
             log.log(f"Multisystem preprocessing: {len(filter_report['excluded'])} excluded frames; thresholds fit on training only")
         else:
-            frames = [canonical_frame(f,flex) for f in reader(cfg["input"],**cfg["adapter_kwargs"])]
+            options=dict(cfg["adapter_kwargs"])
+            if adapter_name=="numpy_folder":
+                for ext in ("json","txt"):
+                    key=f"summary_{ext}_path"
+                    if not options.get(key):
+                        options[key]=str(out_dir/f"parse_summary.{ext}")
+            frames = [canonical_frame(f,flex) for f in reader(cfg["input"],**options)]
             if not frames: raise ValueError("Adapter returned no frames")
             data_hash = fingerprint(frames)
             meta=frames
-            split=split_indices(len(frames),float(t["val_fraction"]),float(t["test_fraction"]),seed)
+            split=({"train":list(range(len(frames))),"val":[],"test":[]} if t.get("cleanup_only")
+                   else split_indices(len(frames),float(t["val_fraction"]),float(t["test_fraction"]),seed))
+        log.log(f"Loaded {len(meta)} frames. Split counts { {k:len(v) for k,v in split.items()} }")
+        if t.get("cleanup_only"):
+            from .cleanup import export
+            export(frames,meta,split,cfg,out_dir,data_hash,log.log)
+            write_yaml(out_dir/"config_input.yml",user_cfg)
+            write_run_manifest(out_dir,status="cleaned",artifacts={"clean":out_dir/"clean"/"manifest.json"},layout=layout)
+            return
         if old is not None:
+            if not resuming and (t.get("preserve_split") or data_hash==old.get("data_sha256")):
+                if data_hash!=old.get("data_sha256"):
+                    raise ValueError("Parsed dataset changed. Use a new-data fine-tune.")
+                if any(t[k]!=old["cfg"]["trainer"][k] for k in ("seed","val_fraction","test_fraction")) or split!=old["split_indices"]:
+                    raise ValueError("Same-data restart requires original seed, fractions and exact split indices")
+                split=old["split_indices"]
             old_species = old["cfg"]["trainer"]["species"]
             if t.get("species") is None:
                 t["species"] = old_species
@@ -138,7 +163,6 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                     log.log("WARNING: legacy checkpoint has no dataset fingerprint; verify original file order and contents.")
                     old_split_file=restart_path.parent/"split_indices.json"
                     if old_split_file.is_file():
-                        import json
                         sources=json.loads(old_split_file.read_text()).get("sources")
                         current=[str(np.asarray(f.get("__file__",[""])).reshape(-1)[0]) for f in meta]
                         if sources is not None and sources!=current:
@@ -148,7 +172,7 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
         if unseen:
             log.log(f"WARNING: species {sorted(unseen)} occur only outside training; their parameters are not supervised.")
         energy = fit_reference(meta,split["train"],cfg["adapter_kwargs"]["energy_mode"],cfg["energy_normalization"]) if modern else prepare_energy(frames,split,cfg)
-        if old is not None:
+        if old is not None and (resuming or not t.get("refit_reference")):
             saved_energy=old["energy_normalization"]
             if modern != ("method" in saved_energy):
                 raise ValueError("Restart requires the same legacy or multisystem normalization pathway")
@@ -179,11 +203,37 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
             dataset = FrameDataset(frames,species,cfg,flex)
         m = cfg["model"]
         model_cls = getattr(importlib.import_module(m["module"]),m["class"])
+        if (m.get("md_stability") or {}).get("enabled",False) and m["md_stability"].get("repulsion",True) and float(energy["scale_eV"]) != 1.0:
+            raise ValueError("Physical repulsion requires scale_eV=1; use demeaned or raw energy")
+        if "init_seed" in t:
+            set_seed(t["init_seed"])
         model = model_cls(cfg).to(device)
+        source=t.get("resume_from") or t.get("pretrained_from")
+        lineage=dict(data_sha256=data_hash,parent=str(Path(source).resolve()) if source else None,
+                     parent_sha256=transfer.digest(Path(source)) if source else None,
+                     architecture=m["architecture"] if "architecture" in m else m["class"],
+                     split_seed=seed,init_seed=t.get("init_seed",seed),
+                     qm_Z=None if flex else np.asarray(meta[0]["qm_Z"]).tolist(),
+                     operation="resume" if resuming else t.get("finetuner","full") if source else "fresh")
+        write_json(out_dir/"lineage.json",lineage)
+        if old is not None and not resuming:
+            if t.get("source_format")=="script":
+                keys=set(model.state_dict())
+                buffers=dict(model.named_buffers())
+                for key in set(old["model_state"])-keys:
+                    if key not in buffers or not torch.allclose(buffers[key].cpu(),old["model_state"][key]):
+                        raise ValueError(f"Script buffer mismatch: {key}")
+                    del old["model_state"][key]
+            model.load_state_dict(old["model_state"],strict=True)
+        dense_count=sum(p.numel() for p in model.parameters())
+        transfer.apply(model,t)
+        if resuming:
+            model.load_state_dict(old.get("adapter_state") or old["model_state"],strict=True)
         # Preserve the supplied architecture configuration and explicit type capacity.
-        param_counts = {"parameters_total":sum(p.numel() for p in model.parameters()),
+        param_counts = {"parameters_total":sum(p.numel() for p in model.parameters()),"dense_export_parameters":dense_count,
                         "parameters_trainable":sum(p.numel() for p in model.parameters() if p.requires_grad),
                         "buffers":sum(b.numel() for b in model.buffers())}
+        log.log(f"Training method {t.get('finetuner','full')} | trainable {param_counts['parameters_trainable']:,} | dense export {dense_count:,}")
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         bs,nw = int(t["batch_size"]),int(t["num_workers"])
@@ -207,11 +257,11 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                 loaders[name] = DataLoader(subset,batch_size=bs,shuffle=name=="train",**opts)
         keys = list(cfg["losses"])
         mtl = UncertaintyMTL(keys).to(device) if cfg["weighting"]["uncertainty"] else None
-        params = list(model.parameters())+(list(mtl.parameters()) if mtl is not None else [])
-        optimizer = torch.optim.Adam(params,lr=float(cfg["optim"]["lr"]),weight_decay=float(cfg["optim"]["weight_decay"]))
+        params = [p for p in model.parameters() if p.requires_grad]+(list(mtl.parameters()) if mtl is not None else [])
+        opt_cls = torch.optim.AdamW if cfg["optim"].get("algorithm")=="adamw" else torch.optim.Adam
+        optimizer = opt_cls(params,lr=float(cfg["optim"]["lr"]),weight_decay=float(cfg["optim"]["weight_decay"]))
         sched = Scheduler(optimizer,cfg,len(loaders["train"]))
         if old is not None:
-            model.load_state_dict(old["model_state"],strict=True)
             if resuming:
                 optimizer.load_state_dict(old["optimizer_state"])
                 sched.load_state_dict(old["scheduler_state"])
@@ -219,7 +269,16 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                 if mtl is not None:
                     mtl.load_state_dict(old["mtl_state"],strict=True)
         engine = LossEngine(cfg,energy,mtl,sched.start_lr)
+        if t.get("curvature_weight",0) or t.get("repulsion_weight",0):
+            from .scans import ReferenceScans
+            engine.scans = ReferenceScans(t["scan_file"],species,float(t.get("curvature_weight",0)),
+                                          float(t.get("repulsion_weight",0)))
+            log.log("Auxiliary reference scans enabled for training only. Validation uses held-out frame labels.")
         csv_log = CSVLog(csv_path,keys,mtl is not None)
+        info=dict(format="mlp-qmmm-transfer-1",config=user_cfg,resolved=cfg,
+                  data_sha256=data_hash,split_indices=split,energy_normalization=energy,
+                  best_path=str(best_path),last_path=str(last_path),scripts={})
+        write_json(out_dir/"run.json",info)
         write_yaml(out_dir/"config_used.yml",cfg)
         write_yaml(out_dir/"config_input.yml",user_cfg)
         write_json(out_dir/"energy_normalization.json",energy)
@@ -266,13 +325,24 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
         del old
         for ep in range(start_epoch,epochs+1):
             start=time.monotonic()
+            starting_lr=optimizer.param_groups[0]["lr"]
             tr = run_epoch(loaders["train"],model,engine,device,rotate=bool(t["rot_aug"]),optimizer=optimizer,progress=log.batch(ep,epochs,"train",start),**common)
             va = run_epoch(loaders["val"],model,engine,device,rotate=False,progress=log.batch(ep,epochs,"validate",start),**common)
+            if engine.spatial:
+                with (out_dir/"spatial_metrics.jsonl").open("w" if ep==start_epoch else "a") as report:
+                    report.write(json.dumps({"epoch":ep,"validation":va.get("spatial",{}),
+                                             "preclip":tr.get("preclip"),"train_gradient_norms":tr["gradient_norms"]},allow_nan=False)+"\n")
             vr = run_epoch(loaders["val"],model,engine,device,rotate=True,**common) if t["val_rot_eval"] else None
             log.clear()
             score=monitor_value(va,t["monitor"])
             if not math.isfinite(score):
                 raise FloatingPointError("Nonfinite validation monitor")
+            record=dict(epoch=ep,lr=starting_lr,monitor=score,seconds=time.monotonic()-start,
+                        units="eV-based",train_rmse=tr["rmse"],validation_rmse=va["rmse"],
+                        clipping_fraction=tr["clip_hits"]/max(1,tr["batches"]),
+                        preclip=tr.get("preclip"),tasks=tr["gradient_norms"],skipped=tr["skipped_steps"])
+            for field in ("train_rmse","validation_rmse"):
+                record[field]={k:v if math.isfinite(v) else None for k,v in record[field].items()}
             # Save the absolute best; min_delta governs patience only.
             improved=score<best
             if improved:
@@ -283,10 +353,28 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                 bad+=1
             sigmas=mtl.sigmas() if mtl is not None else {}
             lr_eval=sched.lr
-            if sched.epoch_step(score):
+            weight_start_lr_eval=engine.start_lr
+            changed=sched.epoch_step(score)
+            if sched.restart is not None:
+                if changed:
+                    engine.start_lr=sched.start_lr
+                    bad=0  # Give the new LR cycle a fresh early-stop window.
+                    log.log(f"  LR RESTART {sched.restart.restarts}/{sched.restart.options['max_restarts']}: "
+                            f"{lr_eval:.3e} -> {sched.lr:.3e} (next epoch; model and optimizer retained)")
+                record.update(lr_next=sched.lr, lr_restarted=changed,
+                              lr_restart_count=sched.restart.restarts,
+                              lr_restart_wait=sched.restart.bad,
+                              lr_weight_start=weight_start_lr_eval)
+            elif changed:
                 log.log(f"  Mixed scheduler plateau reduction: LR -> {sched.lr:.3e}")
+            with (out_dir/"epoch_metrics.jsonl").open("w" if ep==start_epoch else "a") as stream:
+                print(json.dumps(record,allow_nan=False),file=stream)
             if t["save_script_every"] and ep%int(t["save_script_every"])==0:
-                export_script(model,out_dir/f"model_script_ep{ep:04d}.pt",log)
+                with torch.random.fork_rng(devices=[]):
+                    snapshot=model_cls(cfg).to(device)
+                snapshot.load_state_dict(transfer.merged(model))
+                export_script(snapshot,out_dir/f"model_script_ep{ep:04d}.pt",log)
+                del snapshot
             seconds=time.monotonic()-start
             epoch_seconds.append(seconds)
             csv_log.append(ep,"train",tr,sigmas,sched.lr,seconds)
@@ -300,6 +388,7 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
             if improved or t["save_last"]:
                 state=checkpoint(model,optimizer,sched,scaler,mtl,cfg,ep,score,va["total_loss_unw"],energy,split)
                 state["evaluation_lr"]=lr_eval
+                state["evaluation_weight_start_lr"]=weight_start_lr_eval
                 state["data_sha256"]=data_hash
                 state["continuation"]={"best_epoch":best_epoch,"patience_best":patience_best,"bad":bad,"goal_count":goal_count}
                 state["rng_state"]=capture_rng(loaders,device)
@@ -309,23 +398,26 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                     save_torch(last_path,state)
                 del state
             stop_goal=bool(goal["enabled"] and goal_count>=int(goal["patience"]))
-            stop_pat=bool(patience and bad>=patience)
-            if ep%int(t["print_every"])==0 or ep==1 or ep==epochs or stop_goal or stop_pat:
+            stop_pat=bool(patience and bad>=patience and not (sched.restart is not None and sched.restart.can_restart))
+            if ep%int(t["print_every"])==0 or ep==1 or ep==epochs or stop_goal or stop_pat or (sched.restart is not None and changed):
                 log.epoch(ep,epochs,tr,va,elapsed=seconds,eta=np.mean(epoch_seconds)*(epochs-ep),best=best,improved=improved,bad=bad,lr_next=sched.lr,sigmas=sigmas)
             if stop_goal or stop_pat:
                 reason="goal_stop" if stop_goal else "early_stop"
                 break
         # Test exactly the best model and its uncertainty weights and LR-dependent objective.
         state=torch.load(best_path,map_location=device,weights_only=True)
+        if state.get("adapter_state"):
+            model=model_cls(cfg).to(device)
         model.load_state_dict(state["model_state"],strict=True)
         if mtl is not None:
             mtl.load_state_dict(state["mtl_state"],strict=True)
+        engine.start_lr=float(state.get("evaluation_weight_start_lr",state["scheduler_state"]["start_lr"]))
         for g in optimizer.param_groups:
             g["lr"]=state["evaluation_lr"]
         log.log(f"Restored best checkpoint: epoch {best_epoch} | {t['monitor']}={best:.6g}")
         test=None
         def test_payload(metrics):
-            return {"loss_weighted":metrics["total_loss"],"loss_unweighted":metrics["total_loss_unw"],"per_key":metrics["loss"],"per_key_rmse":metrics["rmse"],"counts":metrics["counts"],"rmse_units":"physical eV-based"}
+            return {"spatial":metrics.get("spatial",{}),"loss_weighted":metrics["total_loss"],"loss_unweighted":metrics["total_loss_unw"],"per_key":metrics["loss"],"per_key_rmse":metrics["rmse"],"counts":metrics["counts"],"rmse_units":"physical eV-based"}
         if "test" in loaders:
             test=run_epoch(loaders["test"],model,engine,device,rotate=False,require_observations=False,**common)
             write_json(out_dir/"test_metrics.json",test_payload(test))
@@ -338,12 +430,22 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                 log.log(f"  {k:<20} {v*mul:12.5g} {unit}")
         save_torch(out_dir/"model_state.pt",model.state_dict())
         script_ok=export_script(model,out_dir/"model_script.pt",log) if t["export_script"] else False
+        md_script_ok=False
+        if script_ok and not flex and m["class"]=="EIEGNNEquivariant":
+            from mlp_qmmm.b_nn_types.md_export import PhysicalMDExport
+            md_script_ok=export_script(PhysicalMDExport(model,energy["scale_eV"]),out_dir/"model_md.pt",log)
+            if md_script_ok:
+                write_json(out_dir/"model_md_io.json", {"md_stability":m.get("md_stability",{}),"model":"model_md.pt","layout":"dense","input_keys":m["inputs"],"species_z_ordered":species,"energy_unit":"eV","gradient_unit":"eV/angstrom","mm_esp_unit":"eV/e","mm_espgrad_unit":"eV/(e*angstrom)","gradient_type":"gradient","source_scale_eV":energy["scale_eV"],"reference":"coordinate-independent training references omitted","surface":energy["mode"]})
+
+        info["scripts"]={p.name:transfer.digest(p) for p,ok in [(out_dir/"model_script.pt",script_ok),(out_dir/"model_md.pt",md_script_ok)] if ok}
+        info["best_epoch"]=best_epoch
+        write_json(out_dir/"run.json",info)
         summary={"host":{"python":platform.python_version(),"torch":str(torch.__version__),"cuda_available":torch.cuda.is_available(),"cuda_device_count":torch.cuda.device_count(),"device":str(device)},
             "run":{"out_dir":str(out_dir),"start_time_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(wall)),"wall_seconds_total":time.time()-wall,"epochs_ran":len(epoch_seconds),"start_epoch":start_epoch,"last_epoch":ep,"restart_source":str(restart_path) if restart_path else None,"restart_mode":"resume" if resuming else "pretrained" if restart_path else None,"per_epoch_seconds":epoch_seconds,"batch_size":bs,"num_workers":nw,"amp_mode":amp,"layout":"packed" if flex else "dense","stop_reason":reason,"dataset_sizes":{**{k:len(v) for k,v in split.items()},"total":sum(map(len,split.values())),"canonical_frames":len(frames)},"peak_cuda_bytes":int(torch.cuda.max_memory_allocated(device)) if device.type=="cuda" else None},
-            "model":{"class":m["module"]+"::"+m["class"],"param_counts":param_counts,"species":species,"script_exported":script_ok},
+            "model":{"class":m["module"]+"::"+m["class"],"param_counts":param_counts,"species":species,"script_exported":script_ok,"md_script_exported":md_script_ok},
             "optimizer":{"type":"Adam","lr_start":sched.start_lr,"weight_decay":float(cfg["optim"]["weight_decay"]),"scheduler":{"type":sched.kind}},
             "best":{"epoch":best_epoch,"monitor":t["monitor"],"monitor_value":best,"val_unweighted":best_val_unw,"test_weighted":test["total_loss"] if test else None,"test_unweighted":test["total_loss_unw"] if test else None},"energy_normalization":energy}
-        summary["artifacts_bytes"]={str(p.relative_to(out_dir)):p.stat().st_size for p in (out_dir/"config_used.yml",out_dir/"config_input.yml",out_dir/"model_io.json",out_dir/"energy_normalization.json",out_dir/"split_indices.json",out_dir/"model_state.pt",out_dir/"model_script.pt",out_dir/"test_data.npz",out_dir/"test_metrics.json",out_dir/"test_metrics_rot.json",csv_path,last_path) if p.is_file()}
+        summary["artifacts_bytes"]={str(p.relative_to(out_dir)):p.stat().st_size for p in (out_dir/"config_used.yml",out_dir/"config_input.yml",out_dir/"model_io.json",out_dir/"energy_normalization.json",out_dir/"split_indices.json",out_dir/"model_state.pt",out_dir/"model_script.pt",out_dir/"model_md.pt",out_dir/"model_md_io.json",out_dir/"test_data.npz",out_dir/"test_metrics.json",out_dir/"test_metrics_rot.json",csv_path,last_path) if p.is_file()}
         summary["artifacts_bytes"]["best_checkpoint"] = best_path.stat().st_size
         write_json(out_dir/"training_summary.json",summary)
         write_run_manifest(out_dir, status="complete", layout=layout, best_epoch=best_epoch,
@@ -351,6 +453,7 @@ def train(user_cfg: dict, *, flex: bool, collate_fn: Callable) -> dict:
                        "normalization":out_dir/"energy_normalization.json", "best_checkpoint":best_path,
                        "last_checkpoint":last_path if t["save_last"] else None,
                        "state_dict":out_dir/"model_state.pt", "torchscript":out_dir/"model_script.pt" if script_ok else None,
+                       "md_torchscript":out_dir/"model_md.pt" if md_script_ok else None, "md_io":out_dir/"model_md_io.json" if md_script_ok else None,
                        "test_data":out_dir/"test_data.npz" if t["save_test_data"] and split["test"] else None,
                        "training_metrics":csv_path, "training_summary":out_dir/"training_summary.json",
                        "dataset_manifest":out_dir/"dataset_manifest.json" if modern else None,"filter_report":out_dir/"filter_report.json" if modern else None,"sampling_summary":out_dir/"sampling_summary.json" if modern else None})

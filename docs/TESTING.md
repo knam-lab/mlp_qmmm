@@ -10,7 +10,7 @@ mlp-qmmm-test examples/testing.yaml
 # Existing module style:
 python -m mlp_qmmm.c_testing examples/testing.yaml
 # Quick run using an existing training folder:
-python -m mlp_qmmm.c_testing runs/egnn_flex --device cuda --units kcal
+python -m mlp_qmmm.c_testing runs/eie-egnn-flex --device cuda --units kcal
 ```
 
 `--check-config` checks options, not availability of files, model weights, data labels or GPU hardware. `--schema` prints the JSON schema. All paths are relative to the process working directory, except `model_file`, which is relative to `run_dir` unless absolute. Use trusted local model artifacts only: TorchScript files and custom imported Python code are executable. State dictionary/checkpoint loading uses `weights_only=True`; never disable this for untrusted checkpoints. Auto prefers the saved final state dictionary plus `config_used.yml`, then TorchScript, then checkpoint. Use `model_source: checkpoint` or `torchscript` explicitly with `model_file` to override. The flexible architecture does not require TorchScript. The model's training configuration, species map and input ordering must be retained. The automatic registry supports the four built-in architectures; explicitly set `allow_custom_model: true` only for a trusted custom installed model matching the trainer's contract.
@@ -36,4 +36,4 @@ Open `web/testing/index.html` directly or serve the repo website with `python -m
 
 ## Regression checks
 
-`python tests/test_evaluator.py` trains all four models on tiny synthetic datasets using z-score normalization and compares evaluator RMSE with the trainer, checkpoint and static TorchScript evaluation, and external NPZ input. `python tests/test_testing_web.py` requires Playwright and Chromium. Tests cover mechanics, not predictive accuracy or real GPU performance. No CHARMM external evaluation regression, legacy production run, or deployment/MD test is claimed.
+`python tests/test_evaluator.py` trains all six models on tiny synthetic datasets using z-score normalization and compares evaluator RMSE with the trainer, checkpoint and static TorchScript evaluation, and external NPZ input. `python tests/test_testing_web.py` requires Playwright and Chromium. Tests cover mechanics, not predictive accuracy or real GPU performance. No CHARMM external evaluation regression, legacy production run, or deployment/MD test is claimed.

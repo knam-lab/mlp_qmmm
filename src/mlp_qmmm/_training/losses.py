@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fnmatch import fnmatch
+from . import spatial
 from mlp_qmmm.core.contracts import ENERGY_NAMES, prediction_key, region_key
 from mlp_qmmm.core.metrics import choose_mask, make_loss, normalize_shapes, reduce_stats
 from torch import Tensor
@@ -10,6 +11,19 @@ from typing import Sequence
 import math
 import numpy as np
 import torch
+
+
+def atom_tail(raw, mask, batch, k):
+    """Mean of the k largest valid atom losses per frame, then equal frame mean."""
+    count = mask.sum(-1)
+    score = torch.where(mask, raw, 0.).sum(-1) / count.clamp_min(1)
+    score = score.masked_fill(count == 0, -1.)
+    if "num_graphs" in batch:
+        ids = torch.arange(batch["num_graphs"], device=score.device)
+        score = torch.where(batch["qm_batch"][None, :] == ids[:, None], score[None, :], -1.)
+    top = score.topk(min(k, score.size(1)), dim=1).values
+    n = (top >= 0).sum(-1)
+    return (top.clamp_min(0).sum(-1)/n.clamp_min(1)).sum()/(n > 0).sum().clamp_min(1)
 
 
 class UncertaintyMTL(nn.Module):
@@ -29,6 +43,9 @@ class UncertaintyMTL(nn.Module):
 class LossEngine:
     def __init__(self, cfg: dict, energy: dict, mtl: UncertaintyMTL | None, start_lr: float):
         self.cfg, self.scale, self.mtl, self.start_lr = cfg, float(energy["scale_eV"]), mtl, start_lr
+        self.spatial = cfg["trainer"].get("mode","").endswith("v4")
+        self.monitor = None
+        self.track = False
         self.criteria = {k: make_loss(v) for k, v in cfg["losses"].items()}
         self.base_weights = {k: float(v["weight"]) for k, v in cfg["losses"].items()}
 
@@ -46,6 +63,9 @@ class LossEngine:
             raise KeyError("Model must return energy or dE")
         total = first.new_zeros((), dtype=torch.float32)
         stats = {}
+        opts = self.cfg["trainer"]
+        dist = None
+        self.terms = {}
         for k, criterion in self.criteria.items():
             p, t = normalize_shapes(pred[prediction_key(pred,k)].float(), batch["targets"][k].float())
             region = region_key(k)
@@ -64,9 +84,31 @@ class LossEngine:
             num, den = reduce_stats(raw, mask, batch=batch, region=region, frame_equal=frame_equal)
             sq, _ = reduce_stats(residual.detach().square(), mask, batch=batch, region=region, frame_equal=frame_equal)
             mean = num/den.clamp_min(1)
+            fraction = float(self.cfg["trainer"].get("qm_tail_fraction",0.))
+            if fraction and region == "qm" and "grad" in k:
+                tail = atom_tail(raw, mask, batch, int(self.cfg["trainer"].get("qm_top_k",4)))
+                mean = (1.-fraction)*mean + fraction*tail
+                num = mean*den
+            if self.spatial and "grad" in k:
+                if region == "mm":
+                    if dist is None and (opts["mm_distance_weighting"] or self.monitor is not None):
+                        dist = spatial.distances(batch)
+                    if opts["mm_distance_weighting"] or opts["mm_tail_fraction"]:
+                        mean = spatial.mm_objective(raw,mask,batch,dist,opts)
+                        num = mean*den
+                    if self.monitor is not None:
+                        near = dist <= opts["mm_radius"]
+                        self.monitor.record(k+"/near",residual,mask,near)
+                        self.monitor.record(k+"/far",residual,mask,~near)
+                elif region == "qm" and self.monitor is not None:
+                    for channel,z in enumerate(opts["species"]):
+                        self.monitor.record(k+"/Z"+str(z),residual,mask,batch["atom_types"]==channel)
             term = self.mtl.weight(k, mean) if self.mtl is not None else mean
             # Empty MM batch has no observation, including no uncertainty penalty.
-            total = total + torch.where(den > 0, term*weights[k], torch.zeros_like(term))
+            piece = torch.where(den > 0, term*weights[k], torch.zeros_like(term))
+            if self.track:
+                self.terms[k] = piece
+            total = total + piece
             stats[k] = torch.stack((num.detach(), sq.detach(), den.detach()))
         return total, stats, weights
 

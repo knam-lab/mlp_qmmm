@@ -1,5 +1,5 @@
 """CPU regressions for named sources, normalization, staging and evaluation."""
-import contextlib, copy, io, tempfile
+import os, contextlib, copy, io, tempfile
 from pathlib import Path
 import numpy as np
 import torch
@@ -85,7 +85,7 @@ def main():
         with contextlib.redirect_stdout(io.StringIO()): out=evaluate(ec)
         assert out['frames']==24 and len({r['system_id'] for r in out['per_system_metrics']})==2
         # Multiworker lazy reads from SQLite, with same numerical training results.
-        workers=copy.deepcopy(c);workers['storage']['backend']='sharded';workers['trainer'].update(num_workers=2,out_dir=str(root/'worker_run'));run(workers)
+        workers=copy.deepcopy(c);workers['storage']['backend']='sharded';workers['trainer'].update(num_workers=int(os.environ.get("MLPQMMM_TEST_WORKERS","2")),out_dir=str(root/'worker_run'));run(workers)
         wstate=torch.load(root/'worker_run'/'last.pt',weights_only=True)
         for k,v in results[0]['model_state'].items():torch.testing.assert_close(v,wstate['model_state'][k],rtol=0,atol=0)
         # Delta mode + zero-MM missing derivative arrays, optional metadata and streamed archive.

@@ -1,0 +1,5 @@
+input: 'demo42/frame_*.npz'
+units: {energy_unit: ev, gradient_unit: ev/angstrom, coordinate_unit: angstrom, input_gradient_type: gradient}
+level: high
+out_dir: runs/new_candidate
+device: cpu

@@ -1,5 +1,5 @@
 # Run from the same working directory as training, or use absolute paths.
-run_dir: ./runs/egnn_flex
+run_dir: ./runs/eie-egnn-flex
 # null -> run_dir/evaluation
 output_dir: null
 device: auto

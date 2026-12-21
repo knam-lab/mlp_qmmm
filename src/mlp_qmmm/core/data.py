@@ -32,7 +32,7 @@ def configure_species(cfg: dict, species: list[int]) -> None:
     explicit = [int(x["n_types"]) for x in [m, *sections] if "n_types" in x]
     if explicit and any(n != explicit[0] for n in explicit):
         raise ValueError("All explicit n_types settings must agree")
-    n_types = explicit[0] if explicit else max(6, len(species))
+    n_types = explicit[0] if explicit else (len(species) if m.get("architecture","").startswith(("egnn_v04","eie-egnn-v04")) else max(6, len(species)))
     if n_types < len(species):
         raise ValueError(f"n_types={n_types} cannot accommodate {len(species)} species")
     for x in [m, *sections]:

@@ -151,7 +151,8 @@ window.CONFIG_SCHEMA = {
             "integer",
             "null"
           ],
-          "minimum": 0
+          "minimum": 0,
+          "description": "NumPy: blank for batch-local padding. CHARMM requires an integer capacity."
         },
         "demean": {
           "type": "boolean",
@@ -220,7 +221,14 @@ window.CONFIG_SCHEMA = {
             "dpmm",
             "egnn",
             "dpmm_flex",
-            "egnn_flex"
+            "egnn_flex",
+            "egnn_v04",
+            "egnn_v04_flex",
+            "dpmm-flex",
+            "eie-egnn",
+            "eie-egnn-flex",
+            "eie-egnn-v04",
+            "eie-egnn-v04-flex"
           ]
         },
         "module": {
@@ -270,7 +278,13 @@ window.CONFIG_SCHEMA = {
               "architecture": {
                 "enum": [
                   "egnn",
-                  "egnn_flex"
+                  "egnn_flex",
+                  "egnn_v04",
+                  "egnn_v04_flex",
+                  "eie-egnn",
+                  "eie-egnn-flex",
+                  "eie-egnn-v04",
+                  "eie-egnn-v04-flex"
                 ]
               }
             }
@@ -581,6 +595,105 @@ window.CONFIG_SCHEMA = {
                     "exclusiveMinimum": 0
                   }
                 }
+              },
+              "md_stability": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Opt-in v0.4 MD-conditioned E-GNN; retrain. Requires smooth messages, no hard neighbor cap, AMP off."
+                  },
+                  "repulsion": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "C2-switched ZBL for full, unscaled QM/MM energy only. Disable for delta targets."
+                  },
+                  "quintic_cutoff": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Smooth QM and local MM cutoffs through the second derivative. Retrain when changing this."
+                  },
+                  "stretch_pairs": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional static E-GNN only, full energy with repulsion. Enter i j onset_A k_eV_per_A\u00b2 separated by semicolons. Use 1-based QM rows. Exclude reactive and link bonds. Leave blank for no restraint."
+                  },
+                  "pair_readout": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "EGNN v0.4 learned symmetric pair energy with a smooth 4 \u00c5 cutoff. Requires a new full-energy fit."
+                  },
+                  "contact_pairs": {
+                    "type": "string",
+                    "default": "",
+                    "description": "All matching QM pairs. Enter atomic numbers Z1 Z2 onset_A stiffness_eV_per_A\u00b2 separated by semicolons. Calibrate against reference scans."
+                  },
+                  "repulsion_on": {
+                    "type": "number",
+                    "default": 0.55,
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  },
+                  "repulsion_off": {
+                    "type": "number",
+                    "default": 0.75,
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  },
+                  "repulsion_scale": {
+                    "type": "number",
+                    "default": 1.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "electrostatic_radius": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0,
+                    "description": "Compact regularization radius in Angstrom; exact Coulomb outside. Zero restores bare kernel."
+                  },
+                  "direction_eps": {
+                    "type": "number",
+                    "default": 0.05,
+                    "minimum": 0
+                  },
+                  "phi_scale": {
+                    "type": "number",
+                    "default": 10.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "electric_scale": {
+                    "type": "number",
+                    "default": 5.0,
+                    "exclusiveMinimum": 0
+                  },
+                  "field_cap": {
+                    "type": "number",
+                    "default": 5.0,
+                    "minimum": 0
+                  },
+                  "vector_cap": {
+                    "type": "number",
+                    "default": 5.0,
+                    "minimum": 0
+                  },
+                  "normalize_messages": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "embedding_layers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 2,
+                    "description": "Layers in the shared environment and empty-environment passes of EGNN v0.4."
+                  },
+                  "core_switches": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional ZBL overrides in \u00c5. Enter Z1 Z2 full_A zero_A separated by semicolons. Applies to all matching QM pairs."
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -594,7 +707,8 @@ window.CONFIG_SCHEMA = {
               "architecture": {
                 "enum": [
                   "dpmm",
-                  "dpmm_flex"
+                  "dpmm_flex",
+                  "dpmm-flex"
                 ]
               }
             }
@@ -956,6 +1070,126 @@ window.CONFIG_SCHEMA = {
           ],
           "default": null,
           "description": "Full checkpoint; load model weights and original energy normalization, start a new optimizer and schedule. Use a new output directory."
+        },
+        "qm_top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 4,
+          "description": "Number of highest-loss QM atoms per frame."
+        },
+        "qm_tail_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0,
+          "description": "Fraction of gradient loss allocated to worst QM atoms. Physical RMSE remains unweighted."
+        },
+        "scan_file": {
+          "type": "string",
+          "default": "",
+          "description": "Optional labelled static v0.4 training scans (.npz). See docs/EGNN_V04.md for endpoint order and units."
+        },
+        "curvature_weight": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Training-only reference scan weight. Zero disables this penalty."
+        },
+        "repulsion_weight": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Training-only reference scan weight. Zero disables this penalty."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "trainer-static",
+            "trainer-flex",
+            "trainer-staticv4",
+            "trainer-flexv4",
+            "trainer0-staticv4"
+          ]
+        },
+        "mm_distance_weighting": {
+          "type": "boolean",
+          "description": "Weight active MM gradients by distance to the nearest QM site. All active sites remain in the model."
+        },
+        "mm_radius": {
+          "type": "number",
+          "description": "Near-field boundary in \u00c5 and midpoint of the distance taper. Use consistent images.",
+          "exclusiveMinimum": 0
+        },
+        "mm_power": {
+          "type": "number",
+          "description": "Power of the distance taper.",
+          "exclusiveMinimum": 0
+        },
+        "mm_floor": {
+          "type": "number",
+          "description": "Minimum relative weight for remote sites.",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "mm_top_k": {
+          "type": "integer",
+          "description": "Number of highest-loss MM atoms selected independently per frame.",
+          "minimum": 1
+        },
+        "mm_tail_fraction": {
+          "type": "number",
+          "description": "Fraction of MM gradient loss assigned to the worst sites.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "spatial_metrics": {
+          "type": "boolean",
+          "description": "Write validation and test RMSE by QM element and near/far MM region."
+        },
+        "init_seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "gradient_norm_interval": {
+          "type": "integer",
+          "description": "Record pre-clip task gradient norms every N batches starting at batch one per epoch. Zero disables logging.",
+          "minimum": 0
+        },
+        "adaptive_balance": {
+          "type": "boolean",
+          "description": "Experimental per-batch task scaling from parameter gradient norms. Extra backward passes. Disable uncertainty weighting."
+        },
+        "cleanup_only": {
+          "type": "boolean"
+        },
+        "source_format": {
+          "enum": [
+            "checkpoint",
+            "script"
+          ]
+        },
+        "preserve_split": {
+          "type": "boolean"
+        },
+        "refit_reference": {
+          "type": "boolean"
+        },
+        "finetuner": {
+          "enum": [
+            "full",
+            "head",
+            "lora",
+            "qlora"
+          ]
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "alpha": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     },
@@ -978,7 +1212,9 @@ window.CONFIG_SCHEMA = {
             "exponential",
             "mixed",
             "onecycle",
-            "none"
+            "none",
+            "warmup_cosine",
+            "exponential_restart"
           ],
           "default": "plateau"
         },
@@ -1087,6 +1323,67 @@ window.CONFIG_SCHEMA = {
             "linear"
           ],
           "default": "cos"
+        },
+        "algorithm": {
+          "enum": [
+            "adam",
+            "adamw"
+          ]
+        },
+        "warmup_epochs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_lr": {
+          "type": "number",
+          "minimum": 0
+        },
+        "exponential_restart": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Exponential decay with validation-stagnation LR reheating.",
+          "properties": {
+            "factor": {
+              "type": "number",
+              "default": 0.99,
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1,
+              "description": "Multiply LR by this factor after an epoch without an LR restart."
+            },
+            "min_lr": {
+              "type": "number",
+              "default": 1e-06,
+              "minimum": 0,
+              "description": "Minimum decayed LR; must not exceed optim.lr and must be below restart_lr."
+            },
+            "restart_lr": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null,
+              "exclusiveMinimum": 0,
+              "description": "LR used in the next epoch after a restart. Blank = initial optim.lr. Wait until this value exceeds the current LR."
+            },
+            "patience": {
+              "type": "integer",
+              "default": 15,
+              "minimum": 1,
+              "description": "Epochs without a significant monitored validation improvement before reheating."
+            },
+            "threshold": {
+              "type": "number",
+              "default": 0,
+              "minimum": 0,
+              "description": "Absolute improvement required to reset restart patience; zero uses each strict new BEST. The absolute best checkpoint is always saved."
+            },
+            "max_restarts": {
+              "type": "integer",
+              "default": 3,
+              "minimum": 0,
+              "description": "Maximum LR restarts. Ordinary early stopping is deferred while restarts remain; zero disables reheating."
+            }
+          }
         }
       }
     },
@@ -1328,6 +1625,9 @@ window.CONFIG_SCHEMA = {
             }
           },
           "additionalProperties": false
+        },
+        "delta": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -1493,6 +1793,483 @@ window.EFFICIENT_MODEL = {
       "add_phi_feat": false,
       "add_E_norm": false,
       "add_vsum_dot_Ehat": false
+    }
+  }
+};
+window.RECOMMENDED_PRESETS = {
+  "egnn_v04": {
+    "adapter": "numpy_folder",
+    "input": "./dataset/*.npz",
+    "adapter_kwargs": {
+      "energy_mode": "high_demean",
+      "energy_unit": "ev",
+      "gradient_unit": "ev/angstrom",
+      "coordinate_unit": "angstrom",
+      "input_gradient_type": "gradient",
+      "flex": false,
+      "max_mm": null,
+      "energy_outlier": false,
+      "de_outlier": false,
+      "grad_outlier": false,
+      "workers": 1,
+      "write_summary": true
+    },
+    "model": {
+      "architecture": "eie-egnn-v04",
+      "validate_inputs": true,
+      "descriptor": {
+        "Cs": 64,
+        "Cv": 16,
+        "n_layers": 3,
+        "rc": 6.0,
+        "kmax": 0,
+        "n_rbf": 32,
+        "radial_basis": "gaussian",
+        "rbf_gamma": null,
+        "msg_hidden": [
+          128,
+          128
+        ],
+        "upd_hidden": [
+          128,
+          128
+        ],
+        "act": "tanh",
+        "factorized_messages": true,
+        "shared_message_mlp": true,
+        "smooth_message_cutoff": true
+      },
+      "esp": {
+        "use_phi": true,
+        "use_E": true,
+        "inject_E_into_v": true,
+        "add_E_norm_to_s": true,
+        "Cs_phi": 16,
+        "phi_hidden": [
+          32,
+          32
+        ],
+        "E_gate_hidden": [
+          32,
+          32
+        ]
+      },
+      "local_mm": {
+        "enabled": true,
+        "mode": "radial",
+        "rc": 4.5,
+        "n_rbf": 16,
+        "radial_basis": "gaussian",
+        "rbf_gamma": null,
+        "charge_channels": "signed",
+        "hidden": [
+          64
+        ],
+        "use_scalar": true,
+        "use_vector": true
+      },
+      "field_gradient": {
+        "enabled": false,
+        "hidden": [
+          32
+        ],
+        "use_vector": true,
+        "scale": 1.0,
+        "electric_scale": 1.0,
+        "min_distance": 0.0001
+      },
+      "fitting_net": {
+        "neuron": [
+          128,
+          128,
+          128
+        ],
+        "extra_invariants": {
+          "use_v_norm": true,
+          "use_v_sum_norm": false,
+          "use_v2": false
+        },
+        "extra_esp_features": {
+          "add_phi_feat": false,
+          "add_E_norm": false,
+          "add_vsum_dot_Ehat": false
+        }
+      },
+      "md_stability": {
+        "enabled": true,
+        "quintic_cutoff": true,
+        "repulsion": true,
+        "pair_readout": true,
+        "repulsion_on": 0.55,
+        "repulsion_off": 0.75,
+        "repulsion_scale": 1.0,
+        "electrostatic_radius": 0.8,
+        "direction_eps": 0.05,
+        "phi_scale": 10.0,
+        "electric_scale": 5.0,
+        "field_cap": 5.0,
+        "vector_cap": 5.0,
+        "normalize_messages": true,
+        "embedding_layers": 2,
+        "core_switches": "",
+        "contact_pairs": ""
+      }
+    },
+    "trainer": {
+      "out_dir": "runs/eie-egnn-v04",
+      "device": "cuda",
+      "seed": 42,
+      "epochs": 500,
+      "batch_size": 1,
+      "num_workers": 0,
+      "val_fraction": 0.2,
+      "test_fraction": 0.1,
+      "species": null,
+      "energy_stats_scope": "train",
+      "mm_equal_frame_weight": true,
+      "qm_equal_frame_weight": true,
+      "rot_aug": false,
+      "center": true,
+      "amp": "off",
+      "print_units": "kcal/mol",
+      "print_detail": "short",
+      "print_every": 1,
+      "early_stop_patience": 20,
+      "export_script": true,
+      "grad_clip": 5.0,
+      "qm_top_k": 4,
+      "qm_tail_fraction": 0.2,
+      "mm_distance_weighting": true,
+      "mm_radius": 5.0,
+      "mm_power": 4.0,
+      "mm_floor": 0.05,
+      "mm_top_k": 16,
+      "mm_tail_fraction": 0.1,
+      "spatial_metrics": true,
+      "gradient_norm_interval": 0,
+      "adaptive_balance": false,
+      "mode": "trainer-staticv4"
+    },
+    "optim": {
+      "lr": 0.0003,
+      "schedule": "plateau",
+      "plateau": {
+        "factor": 0.5,
+        "patience": 10,
+        "min_lr": 1e-06
+      }
+    },
+    "losses": {
+      "energy": {
+        "type": "mse",
+        "weight": 1.0
+      },
+      "qm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      },
+      "mm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      }
+    },
+    "weighting": {
+      "uncertainty": false
+    },
+    "weight_schedule": {
+      "w_ene": 1.0,
+      "w_grad_max": 1.0
+    }
+  },
+  "egnn": {
+    "adapter": "numpy_folder",
+    "input": "./dataset/*.npz",
+    "adapter_kwargs": {
+      "energy_mode": "high_demean",
+      "energy_unit": "ev",
+      "gradient_unit": "ev/angstrom",
+      "coordinate_unit": "angstrom",
+      "input_gradient_type": "gradient",
+      "flex": false,
+      "max_mm": null,
+      "energy_outlier": false,
+      "de_outlier": false,
+      "grad_outlier": false,
+      "workers": 1,
+      "write_summary": true
+    },
+    "model": {
+      "architecture": "eie-egnn",
+      "validate_inputs": true,
+      "descriptor": {
+        "Cs": 64,
+        "Cv": 16,
+        "n_layers": 3,
+        "rc": 6.0,
+        "kmax": 0,
+        "n_rbf": 24,
+        "radial_basis": "gaussian",
+        "rbf_gamma": null,
+        "msg_hidden": [
+          128,
+          128
+        ],
+        "upd_hidden": [
+          128,
+          128
+        ],
+        "act": "tanh",
+        "factorized_messages": true,
+        "shared_message_mlp": true,
+        "smooth_message_cutoff": true
+      },
+      "esp": {
+        "use_phi": true,
+        "use_E": true,
+        "inject_E_into_v": true,
+        "add_E_norm_to_s": true,
+        "Cs_phi": 16,
+        "phi_hidden": [
+          32,
+          32
+        ],
+        "E_gate_hidden": [
+          32,
+          32
+        ]
+      },
+      "local_mm": {
+        "enabled": true,
+        "mode": "radial",
+        "rc": 4.5,
+        "n_rbf": 16,
+        "radial_basis": "gaussian",
+        "rbf_gamma": null,
+        "charge_channels": "signed",
+        "hidden": [
+          64
+        ],
+        "use_scalar": true,
+        "use_vector": true
+      },
+      "field_gradient": {
+        "enabled": false,
+        "hidden": [
+          32
+        ],
+        "use_vector": true,
+        "scale": 1.0,
+        "electric_scale": 1.0,
+        "min_distance": 0.0001
+      },
+      "fitting_net": {
+        "neuron": [
+          128,
+          128,
+          128
+        ],
+        "extra_invariants": {
+          "use_v_norm": true,
+          "use_v_sum_norm": false,
+          "use_v2": false
+        },
+        "extra_esp_features": {
+          "add_phi_feat": false,
+          "add_E_norm": false,
+          "add_vsum_dot_Ehat": false
+        }
+      },
+      "md_stability": {
+        "enabled": true,
+        "quintic_cutoff": true,
+        "repulsion": true,
+        "pair_readout": true,
+        "repulsion_on": 0.55,
+        "repulsion_off": 0.75,
+        "repulsion_scale": 1.0,
+        "electrostatic_radius": 0.8,
+        "direction_eps": 0.05,
+        "phi_scale": 10.0,
+        "electric_scale": 5.0,
+        "field_cap": 5.0,
+        "vector_cap": 5.0,
+        "normalize_messages": true
+      }
+    },
+    "trainer": {
+      "out_dir": "runs/eie-egnn",
+      "device": "cuda",
+      "seed": 42,
+      "epochs": 500,
+      "batch_size": 1,
+      "num_workers": 0,
+      "val_fraction": 0.2,
+      "test_fraction": 0.1,
+      "species": null,
+      "energy_stats_scope": "train",
+      "mm_equal_frame_weight": true,
+      "qm_equal_frame_weight": true,
+      "rot_aug": false,
+      "center": true,
+      "amp": "off",
+      "print_units": "kcal/mol",
+      "print_detail": "short",
+      "print_every": 1,
+      "early_stop_patience": 20,
+      "export_script": true,
+      "grad_clip": 5.0,
+      "mm_distance_weighting": true,
+      "mm_radius": 5.0,
+      "mm_power": 4.0,
+      "mm_floor": 0.05,
+      "mm_top_k": 16,
+      "mm_tail_fraction": 0.1,
+      "spatial_metrics": true,
+      "gradient_norm_interval": 0,
+      "adaptive_balance": false,
+      "qm_tail_fraction": 0.2,
+      "qm_top_k": 4,
+      "mode": "trainer-staticv4"
+    },
+    "optim": {
+      "lr": 0.0003,
+      "schedule": "plateau",
+      "plateau": {
+        "factor": 0.5,
+        "patience": 10,
+        "min_lr": 1e-06
+      }
+    },
+    "losses": {
+      "energy": {
+        "type": "mse",
+        "weight": 1.0
+      },
+      "qm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      },
+      "mm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      }
+    },
+    "weighting": {
+      "uncertainty": false
+    },
+    "weight_schedule": {
+      "w_ene": 1.0,
+      "w_grad_max": 1.0
+    }
+  },
+  "dpmm": {
+    "adapter": "numpy_folder",
+    "input": "./dataset/*.npz",
+    "adapter_kwargs": {
+      "energy_mode": "high_demean",
+      "energy_unit": "ev",
+      "gradient_unit": "ev/angstrom",
+      "coordinate_unit": "angstrom",
+      "input_gradient_type": "gradient",
+      "flex": false,
+      "max_mm": null,
+      "energy_outlier": false,
+      "de_outlier": false,
+      "grad_outlier": false,
+      "workers": 1,
+      "write_summary": true
+    },
+    "model": {
+      "architecture": "dpmm",
+      "validate_inputs": true,
+      "descriptor": {
+        "neuron": [
+          25,
+          50,
+          100
+        ],
+        "axis_neuron": 4
+      },
+      "esp": {
+        "neuron": [
+          5,
+          10,
+          20
+        ],
+        "axis_neuron": 4
+      },
+      "fitting_net": {
+        "neuron": [
+          240,
+          240,
+          240
+        ]
+      }
+    },
+    "trainer": {
+      "out_dir": "runs/dpmm",
+      "device": "cuda",
+      "seed": 42,
+      "epochs": 500,
+      "batch_size": 1,
+      "num_workers": 0,
+      "val_fraction": 0.2,
+      "test_fraction": 0.1,
+      "species": null,
+      "energy_stats_scope": "train",
+      "mm_equal_frame_weight": true,
+      "qm_equal_frame_weight": true,
+      "rot_aug": false,
+      "center": true,
+      "amp": "off",
+      "print_units": "kcal/mol",
+      "print_detail": "short",
+      "print_every": 1,
+      "early_stop_patience": 20,
+      "export_script": true,
+      "grad_clip": 5.0,
+      "mm_distance_weighting": true,
+      "mm_radius": 5.0,
+      "mm_power": 4.0,
+      "mm_floor": 0.05,
+      "mm_top_k": 16,
+      "mm_tail_fraction": 0.1,
+      "spatial_metrics": true,
+      "gradient_norm_interval": 0,
+      "adaptive_balance": false,
+      "qm_tail_fraction": 0.2,
+      "qm_top_k": 4,
+      "mode": "trainer-staticv4"
+    },
+    "optim": {
+      "lr": 0.0005,
+      "schedule": "plateau",
+      "plateau": {
+        "factor": 0.5,
+        "patience": 10,
+        "min_lr": 1e-06
+      }
+    },
+    "losses": {
+      "energy": {
+        "type": "mse",
+        "weight": 1.0
+      },
+      "qm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      },
+      "mm_grad": {
+        "type": "mse",
+        "weight": 10.0
+      }
+    },
+    "weighting": {
+      "uncertainty": false
+    },
+    "weight_schedule": {
+      "w_ene": 1.0,
+      "w_grad_max": 1.0
     }
   }
 };

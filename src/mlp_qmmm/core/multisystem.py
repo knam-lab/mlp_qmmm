@@ -83,9 +83,9 @@ def annotate(f,d):
             match=re.search(d[key+'_regex'],path)
             if match is None: raise ValueError(f'{key}_regex does not match {path}')
             f[key+'_id']=np.asarray(match.group(1))
-        else: f[key+'_id']=np.asarray(str(d.get(key+'_id','')))
+        else: f[key+'_id']=np.asarray(str(d.get(key+'_id',text(f,key+'_id'))))
     for k in ('formal_charge','multiplicity'):
-        f[k]=np.asarray(str(d.get(k,'')))
+        f[k]=np.asarray(str(d.get(k,text(f,k))))
     return f
 
 def reader_kwargs(cfg,d,flex):
@@ -111,7 +111,9 @@ def load_frames(cfg,flex,directory,log):
             kw=reader_kwargs(cfg,d,flex); files=_expand_numpy_paths(d['input'])
             units=resolve_input_units(kw.get('input_units','ev'),**{k:kw[k] for k in ('energy_unit','gradient_unit','coordinate_unit','input_gradient_type') if k in kw})
             log(f"Dataset {d['name']}: {len(files)} files | {units}")
-            for f in iter_canonical_numpy_frames(files,chunk_frames=chunk,**kw):
+            for pos,f in enumerate(iter_canonical_numpy_frames(files,chunk_frames=chunk,**kw),1):
+                if pos==1 or pos==len(files) or pos%max(1,kw.get('progress_every',50))==0:
+                    log(f"Loaded {d['name']} {pos}/{len(files)}")
                 f=annotate(canonical_frame(f,flex),d)
                 p=str(Path(text(f,'__file__')).resolve())
                 if p in seen: raise ValueError(f'Duplicate input file across datasets: {p}')
@@ -195,6 +197,8 @@ def filter_split(meta,split,cfg):
     def values(f):
         v={}
         if opt.get('energy',True): v['energy']=raw_energy(f,mode)-(reference_for(f,pre) if pre else 0.)
+        if opt.get("delta",False):
+            v["delta"]=raw_energy(f,"diff")
         if grad.get('enabled',False): v.update(f['gradient_scores'])
         return v
     groups=defaultdict(list)
@@ -203,7 +207,7 @@ def filter_split(meta,split,cfg):
         if len(idx)<min_n: report['unfitted_groups'].append(key); continue
         vals=[values(meta[i]) for i in idx]; thresholds={}
         for name in vals[0]:
-            a=np.array([v[name] for v in vals]); q1,q3=np.quantile(a,[.25,.75]); k=float(opt.get('energy_fence_k',3.5) if name=='energy' else grad.get('fence_k',3.5))
+            a=np.array([v[name] for v in vals]); q1,q3=np.quantile(a,[.25,.75]); k=float(opt.get('energy_fence_k',3.5) if name in ('energy','delta') else grad.get('fence_k',3.5))
             if not np.isfinite(a).all(): raise ValueError(f'Nonfinite filter score {name}')
             # Constant scores do not provide a meaningful fence.
             if q3==q1: continue

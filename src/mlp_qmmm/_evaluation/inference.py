@@ -11,8 +11,9 @@ import time
 import torch
 
 
-def forward(model,batch,inputs):
-    with torch.enable_grad(): out=model(*[batch[k] for k in inputs])
+def forward(model,batch,inputs, *, compute_mm_esp=True):
+    kwargs = {"compute_mm_esp": compute_mm_esp} if getattr(model, "supports_optional_mm_esp", False) else {}
+    with torch.enable_grad(): out=model(*[batch[k] for k in inputs], **kwargs)
     if not isinstance(out,dict): raise TypeError('Model must return a dictionary')
     return out
 
@@ -29,7 +30,7 @@ def collect(model,dataset,keys,masks,inputs,norm,device,flex,c,center):
     result={k:[] for k in keys}
     loader=torch.utils.data.DataLoader(dataset,batch_size=c['batch_size'],shuffle=False,collate_fn=collate)
     for step,cpu in enumerate(loader):
-        b=prepare_batch(cpu,device,center=center,rotate=False); out=forward(model,b,inputs)
+        b=prepare_batch(cpu,device,center=center,rotate=False); out=forward(model,b,inputs,compute_mm_esp="mm_esp" in keys)
         for k in keys:
             p,t=normalize_shapes(out[prediction_key(out,k)],b['targets'][k]); mask=choose_mask(k,b,masks,p).detach().cpu().numpy()
             p,t=physical(k,p,norm,True),physical(k,t,norm,False)
