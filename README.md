@@ -23,7 +23,6 @@ mlp-qmmm config.yaml --strict-schema
 | Original trainer | trainer-static | trainer-flex |
 | Spatial trainer | trainer-staticv4 | trainer-flexv4 |
 
-The original EIEGNNEquivariant implementation and original trainer are available via the legacy controls and examples/trainer_static.yaml and examples/trainer_flex.yaml. Older architecture IDs and class aliases remain readable. Preserve the original settings when reproducing a fit. The six architecture-specific YAML files are starting points for new fits.
 
 - [Data cleanup, resume, fine-tuning and migration](docs/RESTART.md)
 - [Input units](docs/NUMPY_UNITS.md) and [multiple systems](docs/MULTISYSTEM.md)
