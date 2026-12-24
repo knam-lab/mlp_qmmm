@@ -1,0 +1,48 @@
+# Check formal_charge and multiplicity in your NPZ files before use.
+# Add the correct capped state here if it is absent from the files.
+version: "0.9"
+data:
+  - adapter: numpyfolder
+    system: AdK
+    path: ./adk_npz/**/*.npz
+    energy_unit: hartree
+    gradient_unit: hartree/bohr
+    coordinate_unit: angstrom
+    input_gradient_type: gradient
+processing:
+  split: window
+  storage: disk
+  cache_mb: 256
+  workers: 4
+  energy_mode: high_demean
+  energy_outlier: true
+  grad_outlier: true
+  de_outlier: false
+  fence: 3.5
+model:
+  architecture: eie-egnn-v5-static
+  level: 3
+  core: true
+  charge: learned
+  feedback: true
+trainer:
+  name: trainer-static
+  output: runs/adk-v5
+  device: auto
+  threads: 4
+  epochs: 500
+  batch_size: 16
+  early_stopping:
+    patience: 50
+optim:
+  algorithm: adamw
+  schedule: exponential_restart
+  max_restarts: 3
+  restart_patience: 20
+losses:
+  energy: 1
+  qm_grad_high: 10
+  mm_espgrad_high: 10
+weight_schedule:
+  enabled: true
+  w_grad_max: 100

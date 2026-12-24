@@ -1,0 +1,107 @@
+version: '0.9'
+data:
+- adapter: numpyfolder
+  path: dataset/*.npz
+  system: ''
+  energy_unit: auto
+  gradient_unit: auto
+  coordinate_unit: auto
+  input_gradient_type: auto
+processing:
+  storage: ram
+  workers: 1
+  cache_mb: 128
+  save_processed: null
+  save_npz: false
+  stop_after: null
+  energy_outlier: true
+  grad_outlier: true
+  de_outlier: false
+  fence: 3.5
+  split: random
+  seed: 42
+  energy_mode: high_demean
+  pair_budget: 0
+model:
+  architecture: eie-egnn-flex
+  level: 3
+  species: []
+  descriptor:
+    Cs: 64
+    Cv: 16
+    n_layers: 3
+    n_rbf: 32
+    msg_hidden:
+    - 128
+    - 128
+    upd_hidden:
+    - 128
+    - 128
+    rc: 6.0
+    kmax: 0
+    act: tanh
+    radial_basis: gaussian
+    rbf_gamma: null
+  esp:
+    Cs_phi: 16
+    phi_hidden:
+    - 32
+    - 32
+    E_gate_hidden:
+    - 32
+    - 32
+    use_phi: true
+    use_E: true
+    inject_E_into_v: true
+    add_E_norm_to_s: true
+  fitting_net:
+    neuron:
+    - 128
+    - 128
+    - 128
+    extra_invariants:
+      use_v_norm: true
+      use_v_sum_norm: false
+      use_v2: false
+    extra_esp_features:
+      add_phi_feat: false
+      add_E_norm: false
+      add_vsum_dot_Ehat: false
+losses:
+  energy: 1.0
+  qm_grad_high: 10.0
+  mm_espgrad_high: 10.0
+loss_types: {}
+weight_schedule:
+  enabled: true
+  w_grad_max: 100.0
+  w_ene: 1.0
+trainer:
+  name: trainer-flex
+  epochs: 500
+  batch_size: 16
+  device: auto
+  output: runs/experiment
+  grad_clip: 5.0
+  early_stopping:
+    patience: 50
+  threads: 1
+  pin_memory: false
+  accumulate: 1
+  uncertainty: false
+optim:
+  algorithm: adamw
+  lr: 0.0005
+  weight_decay: 0.0
+  schedule: exponential_restart
+  factor: 0.99
+  min_lr: 1.0e-06
+  restart_patience: 20
+  max_restarts: 3
+  reset_patience_on_restart: true
+initialization:
+  mode: fresh
+  checkpoint: null
+  freeze: []
+  lr_groups: []
+  allow_partial: false

@@ -1,0 +1,145 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MLP-QMMM · PAGE_NAME</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#162d3b;font:15px/1.48 system-ui,sans-serif}
+header{background:#102839;color:white;padding:18px 5%;display:flex;justify-content:space-between;align-items:center}header span{font:12px monospace;letter-spacing:1px;color:#9cecd6}b{font-weight:650}h1{font-size:32px;letter-spacing:-1.2px;margin:0}h2{font-size:16px;margin:0 0 14px;letter-spacing:-.25px}p{margin:6px 0 14px}main{width:min(1240px,94%);margin:28px auto}article{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:18px;align-items:start}
+section,aside{background:white;border:1px solid #dae2e6;padding:20px;border-radius:12px;margin-bottom:15px}
+aside{position:sticky;top:12px}label{font-size:13px;display:flex;flex-direction:column;gap:5px;font-weight:550;overflow-wrap:anywhere}input,select,textarea,button{border-radius:7px;border:1px solid #c8d5da;background:#fcfdfd;font:inherit;color:inherit;padding:10px;width:100%;min-width:0}button{cursor:pointer;font-weight:600;background:#fff}button:hover{border-color:#008873}button.on,.primary{color:white;background:#006e62;border-color:#006e62}button:disabled{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wide{grid-column:1/-1}.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
+.note,small{color:#506575;font-size:13px}.hint{background:#e8f7f2;color:#075f56;padding:12px;border-radius:8px;font-size:13px;margin-top:12px}
+textarea,pre,code{font:12px/1.55 ui-monospace,monospace}textarea{height:330px;background:#102839;color:#cbf9e6;resize:vertical;white-space:pre;tab-size:2}pre{white-space:pre-wrap;overflow-wrap:anywhere}#err{color:#a53229;font-weight:600}summary{cursor:pointer;font-weight:600}input[type=checkbox]{width:18px;height:18px;accent-color:#006e62}label.tick{flex-direction:row;align-items:center}aside button{margin:6px 0}
+@media(max-width:840px){article{display:block}aside{position:static}}@media(max-width:500px){.grid{grid-template-columns:1fr}section,aside{padding:14px}}
+</style>
+<header><b>MLP-QMMM &nbsp; / &nbsp; PAGE_NAME</b><span>0.9 · OFFLINE</span></header>
+<main><h1>PAGE_NAME configuration</h1><p class="note">Prepare a local configuration. Execution takes place in your Python environment.</p>
+<article><div id="form"></div><aside><h2>Configuration preview</h2><textarea id="preview" spellcheck="false" aria-label="Editable configuration"></textarea>
+<small>Editable JSON, accepted as YAML. Apply edits before changing controls.</small>
+<div id="err" role="alert"></div><div class="grid"><button id="apply">Apply edits</button><button id="reset">Reset</button></div>
+<button id="download" class="primary">Download PAGE_NAME.yaml</button>
+<label>Import a saved Studio configuration<input id="load" type="file"></label>
+<pre id="command"></pre><div id="map"></div></aside></article></main>
+<script>
+const db=APP_DATA,train='PAGE_NAME'==='Trainer',id=s=>document.getElementById(s),deep=x=>JSON.parse(JSON.stringify(x))
+let key='dpmm-static',L=3,c,box,cache={},dataMap=null;
+const el=(tag,text,par,cls='')=>{let e=document.createElement(tag);e.textContent=text;e.className=cls;par.append(e);return e}
+function section(title){let s=el('section','',id('form'));el('h2',title,s);box=el('div','',s,'grid')}
+function info(text){el('div',text,box,'hint wide')}
+function button(text,fn){let b=el('button',text,box);b.onclick=fn;return b}
+function field(obj,k,title,values=null,fn=null,wide=false){
+ let x=obj[k],tick=typeof x==='boolean',lab=el('label',title,box,(wide?'wide ':'')+(tick?'tick':''))
+ let input=el(values?'select':'input','',lab)
+ if(values)for(let option of values){let o=el('option',option===null?'None':String(option),input);o.value=option??''}
+ else input.type=tick?'checkbox':typeof x==='number'?'number':'text'
+ if(tick)input.checked=x;else input.value=x??''
+ if(input.type==='number')input.step='any'
+ input.onchange=()=>{let v=tick?input.checked:typeof x==='number'?Number(input.value):input.value||null;obj[k]=v;if(fn)fn(v);else sync()}
+ return input
+}
+function change(next,level){
+ cache[key]=deep(c);let old=c;key=next;L=level
+ let base=deep(db.profiles[key][L-1])
+ if(next in cache)c=deep(cache[next]);else{c=base;c.data=deep(old.data);c.trainer.output=old.trainer.output}
+ if(c.model.level!==L)c.model=base.model
+ draw()
+}
+function levels(){
+ const group=el('div','',box,'levels wide')
+ for(let i=1;i<=5;i++){let b=el('button','L'+i,group,i===L?'on':'');b.onclick=()=>{if(train)change(key,i);else{c.level=L=i;draw()}}}
+}
+function sync(){
+ id('preview').value=JSON.stringify(c,null,2)
+ id('err').textContent=''
+ id('command').textContent=train?'mlp-qmmm-train Trainer.yaml':'mlp-qmmm-test --config Tester.yaml'
+ if(train&&dataMap){let missing=Object.keys(c.losses).filter(k=>!dataMap[k]||dataMap[k].missing);id('map').textContent=missing.length?'Missing or partial labels: '+missing.join(', '):'Selected labels present in the loaded map.'}
+}
+function draw(){
+ id('form').replaceChildren()
+ if(!train){
+ section('01   Run and checkpoint')
+ field(c,'run','Training folder',null,null,true);field(c,'checkpoint','Checkpoint or step');field(c,'split','Subset',['test','val','train','all'])
+ info('Auto uses BEST for completed runs and the latest valid checkpoint after interruption. Legacy runs save BEST only.')
+ section('02   Evaluation resources')
+ levels();info('Evaluation batch size '+[1,4,16,32,64][L-1]+'. Model capacity and weights come from the saved run.')
+ field(c,'device','Device',['cpu','cuda']);field(c,'dataset','Relocated dataset')
+ field(c,'output','External report directory',null,null,true);field(c,'export_md','Export TorchScript for MD');field(c,'system','Fixed system ID')
+ section('03   Inspect a run');let load=field({},'file','Open run.json or resolved.json',null,null,true);load.type='file';load.onchange=async()=>{let r=JSON.parse(await load.files[0].text());info(r.model?r.model.architecture+' / L'+r.model.level:r.trainer+' / '+r.status+' / '+r.resources?.device)}
+ sync();return}
+ const legacy=key==='legacy',t=c.trainer,p=c.processing,m=c.model,o=c.optim
+ section('01   Architecture and compute level')
+ field({key},'key','Profile',Object.keys(db.profiles),v=>change(v,L),true)
+ levels()
+ let b=db.bench.rows.find(r=>r.architecture===m.architecture&&r.level===L)
+ if(b)info(b.parameters.toLocaleString()+' parameters · '+b.train_ms+' ms/train step · '+b.eval_fps+' eval frames/s · '+b.single_ms+' ms/single frame')
+ el('small','Synthetic CPU model timing · 8 QM / 32 MM · batch 16 · one thread · direct gradients. No data loading. L1 smallest, L5 largest.',box,'wide')
+ if(legacy)info('DeepPotMM 0.1.0 replay. Not available — AdamW, LR restarts, flex, multisystem, streamed data, exact resume and fine-tuning.')
+ else info(key.includes('v5')?'Angular V5 · v0.8':key.includes('dpmm')?'Legacy DeepPotMM · 0.1.0':'Legacy PaiNN-MM · 0.2.0')
+ section('02   Input systems')
+ c.data.forEach((s,i)=>{
+ field(s,'adapter','Adapter '+(i+1),['numpyfolder','charmmmndo97','processed'],draw)
+ field(s,'system','System ID');field(s,'path','Path or glob',null,null,true)
+ if(s.adapter==='numpyfolder'){
+ field(s,'energy_unit','Energy',['auto','eV','hartree','kcal/mol']);field(s,'gradient_unit','Gradient',['auto','eV/angstrom','hartree/bohr','kcal/mol/angstrom']);field(s,'coordinate_unit','Coordinates',['auto','angstrom','bohr']);field(s,'input_gradient_type','Sign convention',['auto','gradient','force'])}
+ if(c.data.length>1)button('Remove system',()=>{c.data.splice(i,1);draw()})
+ })
+ if(!legacy&&c.data[0].adapter!=='processed')button('+ Add system',()=>{c.data.push({...c.data[0],system:'system'+(c.data.length+1)});draw()})
+ info('Auto reads NPZ metadata. Untagged files default to eV, eV/angstrom, angstrom and gradients. Set force explicitly for untagged forces.');section('03   Processing and storage')
+ field(p,'storage','Storage',legacy?['ram']:['ram','disk']);field(p,'workers','Reader workers');if(!legacy)field(p,'cache_mb','Mapping release interval (MiB)')
+ if(c.data[0].adapter!=='processed'){
+ field(p,'split','Split',legacy?['random']:['random','window','system']);field(p,'seed','Seed');field(p,'save_npz','Export retained NPZ frames')
+ field(p,'energy_mode','Energy reference',['high_demean','high']);field(p,'save_processed','Save dataset folder')
+ if(!legacy){for(let k of ['energy_outlier','grad_outlier','de_outlier'])field(p,k,k.replaceAll('_',' '));field(p,'fence','IQR fence')}
+ field(p,'stop_after','Stop after',[null,'cleanup'])
+ }else info('Uses the saved splits, cleaning and reference settings.')
+ section('04   Supervision')
+ for(let k of ['energy','qm_grad_high','mm_espgrad_high','mm_grad_high',...(key.includes('v5')?(m.charge==='learned'?['qm_Q']:[]):['mm_esp'])]){
+ let active=k in c.losses
+ field({active},'active',k,null,v=>{if(v)c.losses[k]=1;else{delete c.losses[k];delete c.loss_types[k]}draw()})
+ if(active){field(c.losses,k,'Base weight',null,draw);field({kind:c.loss_types[k]||'mse'},'kind',k+' loss',['mse','mae','huber'],v=>{c.loss_types[k]=v;sync()},true)}else el('span','',box)}
+ if(!legacy)field(c.weight_schedule,'enabled','LR-dependent weights',null,draw)
+ if(c.weight_schedule.enabled){field(c.weight_schedule,'w_grad_max','Maximum gradient multiplier',null,draw);info('Starting gradient weights · '+Object.keys(c.losses).filter(k=>k.includes('grad')).map(k=>k+' '+(c.losses[k]*c.weight_schedule.w_grad_max)).join(' / '))}
+ let file=field({},'map','Check a data_map.json',null,null,true);file.type='file';file.onchange=async()=>{dataMap=JSON.parse(await file.files[0].text()).__all__.after;sync()}
+ section('05   Training')
+ field(t,'name','Trainer',legacy?['trainer-legacy']:Object.keys(db.specs).filter(n=>n!=='trainer-legacy'&&db.specs[n].layouts.includes(key.split('-').pop())),n=>{Object.assign(t,db.specs[n].defaults);draw()})
+ field(t,'device','Device',['auto','cpu','cuda']);field(t,'output','New training directory',null,null,true)
+ field(t,'epochs','Epochs');field(t,'batch_size','Frames per batch');field(t,'threads','CPU threads');field(t,'pin_memory','Pin CPU staging for CUDA');field(t,'grad_clip','Gradient clip')
+ field(t.early_stopping,'patience','Early stopping patience');field(t,'uncertainty','Uncertainty weighting')
+ if(!legacy){field(t,'accumulate','Accumulate batches');field(p,'pair_budget','Pair budget (0 = off)')}
+ field(o,'algorithm','Optimizer',legacy?['adam']:['adamw','adam']);field(o,'lr','Learning rate')
+ field(o,'weight_decay','Weight decay');field(o,'schedule','Schedule',legacy?['plateau','mixed','onecycle','exponential']:['exponential_restart','exponential','constant'],draw)
+ if(!legacy&&o.schedule!=='constant'){field(o,'factor','Decay factor');field(o,'min_lr','Minimum LR')}
+ if(o.schedule==='exponential_restart'){field(o,'restart_patience','Restart patience');field(o,'max_restarts','Maximum restarts');field(o,'reset_patience_on_restart','Reset patience on restart')}
+ if(!legacy){
+ section('06   Initialization')
+ let a=c.initialization
+ field(a,'mode','Initialization',['fresh','resume','pretrained','finetune'],v=>{if(v!=='finetune'){a.freeze=[];a.lr_groups=[]};draw()})
+ if(a.mode==='resume')info('Use the original run folder and identical settings. You can also run mlp-qmmm-train --resume PATH.')
+ if(['finetune','pretrained'].includes(a.mode)){field(a,'checkpoint','Parent folder or weights');field(a,'allow_partial','Allow partial transfer')}
+ if(a.mode==='finetune')field({p:a.freeze.join(',')},'p','Freeze patterns, comma separated',null,v=>{a.freeze=(v||'').split(',').map(x=>x.trim()).filter(Boolean);sync()},true)
+ }
+ section('Architecture settings')
+ for(const [k,v] of Object.entries(m)){if(['level','architecture','species'].includes(k))continue
+ if(typeof v==='boolean'||typeof v==='number')field(m,k,k)
+ else if(k==='charge')field(m,k,k,['learned','uniform','off'],v=>{m.feedback=v!=='off';if(v!=='learned'){delete c.losses.qm_Q;delete c.loss_types.qm_Q};draw()})
+ else if(k==='kernel')field(m,k,k,['moments','explicit'])
+ else if(k==='response')field(m,k,k,['single','difference'])}
+ info('Edit widths, basis functions and advanced options directly in the configuration preview. Apply edits to preserve them.')
+ sync()
+}
+function reset(){dataMap=null;id('map').textContent='';key='dpmm-static';L=3;cache={};c=train?deep(db.profiles[key][2]):{run:'runs/experiment',checkpoint:'auto',level:L,split:'test',device:'cpu',dataset:null,output:null,export_md:false,system:null};draw()}
+function apply(text){
+ try{let v=JSON.parse(text)
+ if(train){
+ let k=v.trainer.name==='trainer-legacy'?'legacy':v.model.architecture
+ if(!db.profiles[k]||!db.profiles[k][v.model.level-1])throw Error('Invalid architecture or level')
+ if(v.processing.stop_after!=='cleanup'&&dataMap&&Object.keys(v.losses).some(k=>!dataMap[k]||dataMap[k].missing))throw Error('Selected labels missing from the imported map');if(!Object.keys(v.losses).length&&!v.processing.stop_after)throw Error('Select a loss')
+ if(k==='legacy'&&(v.optim.algorithm!=='adam'||v.model.architecture!=='dpmm-static'||v.optim.schedule==='exponential_restart'))throw Error('Unavailable in legacy replay')
+ key=k;L=v.model.level
+ }else{if(!v.run)throw Error('Specify a training directory');L=v.level}
+ c=v;draw();return true
+ }catch(e){id('err').textContent=e.message;return false}}
+id('apply').onclick=()=>apply(id('preview').value)
+id('reset').onclick=reset
+id('load').onchange=async e=>apply(await e.target.files[0].text())
+id('download').onclick=()=>{if(!apply(id('preview').value))return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([id('preview').value],{type:'text/yaml'}));a.download='PAGE_NAME.yaml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+reset()
+</script></html>

@@ -1,8 +1,0 @@
-input: demo42/frame_000.npz
-run_dir: demo42/run
-device: cpu
-script_parity: true
-steps: [0.01, 0.003, 0.001]
-scans:
-  - atoms: [0, 1]
-    offsets: [-0.05, 0.0, 0.05]

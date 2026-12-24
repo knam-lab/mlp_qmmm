@@ -1,32 +1,29 @@
+# MLP-QMMM 0.9.0
+
+Two command-line applications, six standalone architectures and two offline configuration pages. This is a research build. Numerical checks cover synthetic CPU workloads. Establish physical accuracy and MD stability on your own system before production use.
 
 ## Quick start
 
-Use Python 3.10+ with a PyTorch build for your hardware. From the unpacked directory run
+Use a fresh environment. The tested combination is Python 3.12 and PyTorch 2.8.0 CPU. Install the PyTorch build matching your machine first. The MD exporter uses torch.jit.script, which was unavailable in the tested 2.16 environment.
 
-```bash
-python -m pip install dist/mlp_qmmm-0.4.2.post1-py3-none-any.whl
-mlp-qmmm examples/trainer_eie-egnn-v04.yaml --strict-schema --check-config
-```
+~~~bash
+python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install .
+python tools/demo.py
+mlp-qmmm-train examples/quickstart.yaml --pause-after 1
+mlp-qmmm-test runs/demo --split val --output reports/interrupted
+mlp-qmmm-train --resume runs/demo
+mlp-qmmm-test runs/demo --export-md --output reports/final
+~~~
 
-For development use `python -m pip install -e '.[test]'`. Open **web/standalone.html** locally. Choose a model and target, apply recommendations, check the data paths, units, force sign, losses and output directory, then save YAML. The config check does not read the data.
+Run these commands from the extracted source directory. With the wheel, replace the second line with `python -m pip install mlp_qmmm-0.9.0-py3-none-any.whl`. The demo creates a new dataset directory with 20 synthetic frames. Use new output locations for each experiment. Use --dry-run for configuration and resource checks. The actual data map is produced during preparation.
 
-```bash
-mlp-qmmm config.yaml --strict-schema --check-config
-mlp-qmmm config.yaml --strict-schema
-```
+Open `trainer.html` and `tester.html` directly. They work offline. Their downloads are JSON-formatted YAML, accepted by both CLI programs. For the tester, run `mlp-qmmm-test --config Tester.yaml`. The offline importer accepts JSON-formatted saved profiles. The CLI also reads handwritten YAML. Run `python -m mlp_qmmm.ui.build` in a writable source installation after changing the presets or installing an extension.
 
-| Architecture | Fixed order | Packed, variable composition |
+## Model and trainer selection
+
+| Architecture prefix | Architecture | Training layout |
 |---|---|---|
-| DPMM | dpmm | dpmm-flex |
-| EIE-EGNN, original | eie-egnn | eie-egnn-flex |
-| EIE-EGNN v0.4 | eie-egnn-v04 | eie-egnn-v04-flex |
-| Original trainer | trainer-static | trainer-flex |
-| Spatial trainer | trainer-staticv4 | trainer-flexv4 |
-
-
-- [Data cleanup, resume, fine-tuning and migration](docs/RESTART.md)
-- [Input units](docs/NUMPY_UNITS.md) and [multiple systems](docs/MULTISYSTEM.md)
-- [EIE-EGNN v0.4](docs/EGNN_V04.md), [optional priors](docs/MD_STABILITY.md) and [training metrics](docs/TRAINERS_V04.md)
-- [Evaluation](docs/TESTING.md) and [module boundaries](docs/WORKFLOW.md)
-
-The evaluation studio is web/testing/standalone.html. Use the evaluation extra for plots. Rebuild both studios using `python tools/build_web.py`. Run regression checks using `python tools/check.py`. Browser checks additionally require Playwright and Chromium. Verify signed derivatives, energy references and short independent trajectories before relying on an exported potential.
+| dpmm | INvariant DeepPotMM 0.1.0 | static or flex |
+| eie-egnn | EquivariantGNN 0.2.0 | static or flex |
+| eie-egnn-v5 | EGNN 0.8.0rc1 | static or flex |
