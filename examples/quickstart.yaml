@@ -1,0 +1,15 @@
+version: "0.9"
+data:
+  - adapter: numpyfolder
+    path: dataset/*.npz
+processing:
+  storage: disk
+  split: window
+model:
+  architecture: eie-egnn-v5-static
+  level: 1
+trainer:
+  output: runs/demo
+  epochs: 3
+  batch_size: 4
+  device: cpu

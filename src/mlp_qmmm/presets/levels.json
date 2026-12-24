@@ -1,0 +1,247 @@
+[
+  {
+    "model": {
+      "descriptor": {
+        "Cs": 32,
+        "Cv": 8,
+        "n_layers": 1,
+        "n_rbf": 16,
+        "msg_hidden": [
+          64,
+          64
+        ],
+        "upd_hidden": [
+          64,
+          64
+        ]
+      },
+      "md_stability": {
+        "embedding_layers": 1
+      },
+      "fitting_net": {
+        "neuron": [
+          64,
+          64
+        ]
+      },
+      "esp": {
+        "Cs_phi": 8,
+        "phi_hidden": [
+          16,
+          16
+        ],
+        "E_gate_hidden": [
+          16,
+          16
+        ]
+      },
+      "local_mm": {
+        "n_rbf": 8,
+        "hidden": [
+          32
+        ]
+      }
+    },
+    "electronic": {
+      "bins": 12,
+      "hidden": 16
+    }
+  },
+  {
+    "model": {
+      "descriptor": {
+        "Cs": 48,
+        "Cv": 12,
+        "n_layers": 2,
+        "n_rbf": 24,
+        "msg_hidden": [
+          96,
+          96
+        ],
+        "upd_hidden": [
+          96,
+          96
+        ]
+      },
+      "md_stability": {
+        "embedding_layers": 1
+      },
+      "fitting_net": {
+        "neuron": [
+          96,
+          96,
+          96
+        ]
+      },
+      "esp": {
+        "Cs_phi": 12,
+        "phi_hidden": [
+          24,
+          24
+        ],
+        "E_gate_hidden": [
+          24,
+          24
+        ]
+      },
+      "local_mm": {
+        "n_rbf": 12,
+        "hidden": [
+          48
+        ]
+      }
+    },
+    "electronic": {
+      "bins": 16,
+      "hidden": 24
+    }
+  },
+  {
+    "model": {
+      "descriptor": {
+        "Cs": 64,
+        "Cv": 16,
+        "n_layers": 3,
+        "n_rbf": 32,
+        "msg_hidden": [
+          128,
+          128
+        ],
+        "upd_hidden": [
+          128,
+          128
+        ]
+      },
+      "md_stability": {
+        "embedding_layers": 2
+      },
+      "fitting_net": {
+        "neuron": [
+          128,
+          128,
+          128
+        ]
+      },
+      "esp": {
+        "Cs_phi": 16,
+        "phi_hidden": [
+          32,
+          32
+        ],
+        "E_gate_hidden": [
+          32,
+          32
+        ]
+      },
+      "local_mm": {
+        "n_rbf": 16,
+        "hidden": [
+          64
+        ]
+      }
+    },
+    "electronic": {
+      "bins": 24,
+      "hidden": 32
+    }
+  },
+  {
+    "model": {
+      "descriptor": {
+        "Cs": 96,
+        "Cv": 24,
+        "n_layers": 4,
+        "n_rbf": 40,
+        "msg_hidden": [
+          192,
+          192
+        ],
+        "upd_hidden": [
+          192,
+          192
+        ]
+      },
+      "md_stability": {
+        "embedding_layers": 3
+      },
+      "fitting_net": {
+        "neuron": [
+          192,
+          192,
+          192
+        ]
+      },
+      "esp": {
+        "Cs_phi": 24,
+        "phi_hidden": [
+          48,
+          48
+        ],
+        "E_gate_hidden": [
+          48,
+          48
+        ]
+      },
+      "local_mm": {
+        "n_rbf": 24,
+        "hidden": [
+          96
+        ]
+      }
+    },
+    "electronic": {
+      "bins": 32,
+      "hidden": 48
+    }
+  },
+  {
+    "model": {
+      "descriptor": {
+        "Cs": 128,
+        "Cv": 32,
+        "n_layers": 5,
+        "n_rbf": 48,
+        "msg_hidden": [
+          256,
+          256
+        ],
+        "upd_hidden": [
+          256,
+          256
+        ]
+      },
+      "md_stability": {
+        "embedding_layers": 4
+      },
+      "fitting_net": {
+        "neuron": [
+          256,
+          256,
+          256,
+          256
+        ]
+      },
+      "esp": {
+        "Cs_phi": 32,
+        "phi_hidden": [
+          64,
+          64
+        ],
+        "E_gate_hidden": [
+          64,
+          64
+        ]
+      },
+      "local_mm": {
+        "n_rbf": 32,
+        "hidden": [
+          128
+        ]
+      }
+    },
+    "electronic": {
+      "bins": 40,
+      "hidden": 64
+    }
+  }
+]

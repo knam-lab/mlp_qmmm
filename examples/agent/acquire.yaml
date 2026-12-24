@@ -1,8 +1,0 @@
-input: 'directory3_0/numpy/*.npz'
-runs: directory2_0/committee/ensemble.json
-device: cuda
-csv: directory3_0/selected.csv
-budget: {limit: 5000, used: 0, reserve: 800}
-count: 500
-exclude_reports: []
-# Add calibrated minimum and pairs checks here. Indices are zero-based QM rows.

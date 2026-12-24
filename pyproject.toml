@@ -1,35 +1,16 @@
 [build-system]
-requires = ["setuptools>=64"]
-build-backend = "setuptools.build_meta"
-
+requires=["setuptools>=64"]
+build-backend="setuptools.build_meta"
 [project]
-name = "mlp-qmmm"
-version = "0.4.2.post1"
-description = "Static and packed QM/MM model training and evaluation"
-requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "PyYAML>=6", "torch>=2.3", "jsonschema>=4.18"]
-
-[project.optional-dependencies]
-test = ["pytest>=7", "matplotlib>=3.6"]
-evaluation = ["matplotlib>=3.6"]
-browser = ["playwright>=1.40"]
-
+name="mlp-qmmm"
+version="0.9.0"
+requires-python=">=3.10"
+dependencies=["torch>=2.6,<2.16","numpy>=1.24","PyYAML>=6"]
+readme="README.md"
 [project.scripts]
-trainer-static-v4 = "mlp_qmmm.trainer_md:staticv4"
-trainer-flex-v4 = "mlp_qmmm.trainer_md:flexv4"
-trainer-static = "mlp_qmmm.trainer_md:static"
-trainer-flex = "mlp_qmmm.trainer_md:flex"
-trainer-staticv4 = "mlp_qmmm.trainer_md:staticv4"
-trainer0-staticv4 = "mlp_qmmm.trainer_md:staticv4"
-trainer-flexv4 = "mlp_qmmm.trainer_md:flexv4"
-mlp-qmmm-trainer-md = "mlp_qmmm.trainer_md:main"
-mlp-qmmm = "mlp_qmmm.__main__:main"
-mlp-qmmm-static = "mlp_qmmm.b_training:main"
-mlp-qmmm-flex = "mlp_qmmm.b_training_flex:main"
-mlp-qmmm-test = "mlp_qmmm.c_testing:main"
-
+mlp-qmmm-train="mlp_qmmm.apps.train:main"
+mlp-qmmm-test="mlp_qmmm.apps.test:main"
 [tool.setuptools.packages.find]
-where = ["src"]
-
+where=["src"]
 [tool.setuptools.package-data]
-mlp_qmmm = ["presets/*.yaml", "trainer_config_schema.json", "tester_config_schema.json"]
+mlp_qmmm=["presets/*.json","ui/*.html","ui/*.txt","compat/*.json"]

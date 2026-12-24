@@ -1,0 +1,12 @@
+version: "0.9"
+data:
+  - adapter: numpyfolder
+    path: dataset/*.npz
+processing:
+  storage: disk
+  workers: 4
+  stop_after: cleanup
+  save_processed: processed_dataset
+  save_npz: true
+trainer:
+  output: runs/cleanup

@@ -1,0 +1,10 @@
+[build-system]
+requires=["setuptools>=64"]
+build-backend="setuptools.build_meta"
+[project]
+name="mlp-qmmm-example"
+version="0.1"
+[project.entry-points."mlp_qmmm.trainers"]
+custom-static="demo_plugin:SPEC"
+[project.entry-points."mlp_qmmm.adapters"]
+demo-npz="demo_plugin:read"

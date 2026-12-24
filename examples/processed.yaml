@@ -1,0 +1,12 @@
+version: "0.9"
+data:
+  - adapter: processed
+    path: processed_dataset
+processing:
+  storage: disk
+model:
+  architecture: dpmm-static
+  level: 1
+trainer:
+  output: runs/reused
+  epochs: 3

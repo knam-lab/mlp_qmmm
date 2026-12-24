@@ -1,0 +1,315 @@
+{
+  "settings": {
+    "qm": 8,
+    "mm": 32,
+    "batch": 16,
+    "reps": 3,
+    "threads": 1,
+    "device": "cpu",
+    "output": "src/mlp_qmmm/presets/benchmark.json"
+  },
+  "torch": "2.8.0+cpu",
+  "hardware": "x86_64",
+  "rows": [
+    {
+      "level": 1,
+      "architecture": "dpmm-static",
+      "parameters": 74244,
+      "train_ms": 17.772,
+      "train_fps": 900.31,
+      "eval_fps": 3332.66,
+      "single_ms": 2.551,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "dpmm-static",
+      "parameters": 292100,
+      "train_ms": 25.523,
+      "train_fps": 626.88,
+      "eval_fps": 2876.5,
+      "single_ms": 3.73,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "dpmm-static",
+      "parameters": 732676,
+      "train_ms": 48.94,
+      "train_fps": 326.93,
+      "eval_fps": 1976.44,
+      "single_ms": 5.159,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "dpmm-static",
+      "parameters": 1485060,
+      "train_ms": 56.785,
+      "train_fps": 281.76,
+      "eval_fps": 889.83,
+      "single_ms": 5.693,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "dpmm-static",
+      "parameters": 2915588,
+      "train_ms": 100.837,
+      "train_fps": 158.67,
+      "eval_fps": 1015.2,
+      "single_ms": 8.773,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 1,
+      "architecture": "dpmm-flex",
+      "parameters": 74244,
+      "train_ms": 11.806,
+      "train_fps": 1355.24,
+      "eval_fps": 3371.21,
+      "single_ms": 4.326,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "dpmm-flex",
+      "parameters": 292100,
+      "train_ms": 19.84,
+      "train_fps": 806.45,
+      "eval_fps": 2264.52,
+      "single_ms": 3.673,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "dpmm-flex",
+      "parameters": 732676,
+      "train_ms": 31.725,
+      "train_fps": 504.34,
+      "eval_fps": 1545.05,
+      "single_ms": 6.478,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "dpmm-flex",
+      "parameters": 1485060,
+      "train_ms": 58.451,
+      "train_fps": 273.73,
+      "eval_fps": 1302.29,
+      "single_ms": 6.759,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "dpmm-flex",
+      "parameters": 2915588,
+      "train_ms": 109.432,
+      "train_fps": 146.21,
+      "eval_fps": 437.49,
+      "single_ms": 9.653,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 1,
+      "architecture": "eie-egnn-static",
+      "parameters": 72076,
+      "train_ms": 28.2,
+      "train_fps": 567.38,
+      "eval_fps": 2150.36,
+      "single_ms": 3.831,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "eie-egnn-static",
+      "parameters": 290644,
+      "train_ms": 92.335,
+      "train_fps": 173.28,
+      "eval_fps": 1038.97,
+      "single_ms": 8.222,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "eie-egnn-static",
+      "parameters": 678516,
+      "train_ms": 175.547,
+      "train_fps": 91.14,
+      "eval_fps": 502.3,
+      "single_ms": 7.948,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "eie-egnn-static",
+      "parameters": 1874356,
+      "train_ms": 467.812,
+      "train_fps": 34.2,
+      "eval_fps": 220.17,
+      "single_ms": 13.144,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "eie-egnn-static",
+      "parameters": 4219812,
+      "train_ms": 578.042,
+      "train_fps": 27.68,
+      "eval_fps": 143.92,
+      "single_ms": 22.391,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 1,
+      "architecture": "eie-egnn-flex",
+      "parameters": 72076,
+      "train_ms": 31.842,
+      "train_fps": 502.48,
+      "eval_fps": 1867.37,
+      "single_ms": 5.001,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "eie-egnn-flex",
+      "parameters": 290644,
+      "train_ms": 98.663,
+      "train_fps": 162.17,
+      "eval_fps": 1019.45,
+      "single_ms": 6.241,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "eie-egnn-flex",
+      "parameters": 678516,
+      "train_ms": 218.629,
+      "train_fps": 73.18,
+      "eval_fps": 352.19,
+      "single_ms": 11.317,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "eie-egnn-flex",
+      "parameters": 1874356,
+      "train_ms": 541.158,
+      "train_fps": 29.57,
+      "eval_fps": 170.48,
+      "single_ms": 17.566,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "eie-egnn-flex",
+      "parameters": 4219812,
+      "train_ms": 682.58,
+      "train_fps": 23.44,
+      "eval_fps": 101.78,
+      "single_ms": 30.622,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 1,
+      "architecture": "eie-egnn-v5-static",
+      "parameters": 37968,
+      "train_ms": 46.623,
+      "train_fps": 343.18,
+      "eval_fps": 1067.26,
+      "single_ms": 9.437,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "eie-egnn-v5-static",
+      "parameters": 155864,
+      "train_ms": 79.719,
+      "train_fps": 200.71,
+      "eval_fps": 714.79,
+      "single_ms": 12.651,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "eie-egnn-v5-static",
+      "parameters": 402168,
+      "train_ms": 163.938,
+      "train_fps": 97.6,
+      "eval_fps": 470.4,
+      "single_ms": 12.478,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "eie-egnn-v5-static",
+      "parameters": 1176824,
+      "train_ms": 273.2,
+      "train_fps": 58.57,
+      "eval_fps": 205.53,
+      "single_ms": 22.553,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "eie-egnn-v5-static",
+      "parameters": 2579624,
+      "train_ms": 452.055,
+      "train_fps": 35.39,
+      "eval_fps": 147.07,
+      "single_ms": 22.543,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 1,
+      "architecture": "eie-egnn-v5-flex",
+      "parameters": 37968,
+      "train_ms": 42.12,
+      "train_fps": 379.87,
+      "eval_fps": 1009.35,
+      "single_ms": 8.012,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 2,
+      "architecture": "eie-egnn-v5-flex",
+      "parameters": 155864,
+      "train_ms": 81.902,
+      "train_fps": 195.36,
+      "eval_fps": 714.23,
+      "single_ms": 13.459,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 3,
+      "architecture": "eie-egnn-v5-flex",
+      "parameters": 402168,
+      "train_ms": 148.193,
+      "train_fps": 107.97,
+      "eval_fps": 387.17,
+      "single_ms": 18.838,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 4,
+      "architecture": "eie-egnn-v5-flex",
+      "parameters": 1176824,
+      "train_ms": 279.999,
+      "train_fps": 57.14,
+      "eval_fps": 216.81,
+      "single_ms": 25.737,
+      "peak_cuda_bytes": null
+    },
+    {
+      "level": 5,
+      "architecture": "eie-egnn-v5-flex",
+      "parameters": 2579624,
+      "train_ms": 497.672,
+      "train_fps": 32.15,
+      "eval_fps": 110.45,
+      "single_ms": 27.116,
+      "peak_cuda_bytes": null
+    }
+  ]
+}
